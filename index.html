@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#ffffff"><meta name="description" content="MadPort — discover, create and publish websites.">
+  <title>MadPort — Discover. Create. Connect.</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="topbar"><a class="brand" href="/" aria-label="MadPort home"><span class="brand-mark">M</span><span>MadPort</span></a><nav><a href="#explore">Explore</a><a href="#create">Create</a><a href="#dashboard">Dashboard</a></nav></header>
+<main>
+<section class="hero">
+  <div class="eyebrow">YOUR INTERNET, YOUR TOOLS</div>
+  <h1><span class="blue">Mad</span><span class="red">P</span><span class="yellow">o</span><span class="blue">r</span><span class="green">t</span></h1>
+  <p class="subheading">Discover websites. Build ideas. Connect your communities.</p>
+  <form id="search-form" class="searchbar"><span class="search-icon">⌕</span><input id="search-input" placeholder="Search websites or paste a URL" autocomplete="off"><button type="submit" aria-label="Search">Search</button></form>
+  <div class="quick-links"><a href="#create">✦ AI Website Maker</a><a href="#tools">⚙ Bot & Webhook Maker</a><a href="#dashboard">▦ My Dashboard</a></div>
+</section>
+<section id="explore" class="section">
+  <div class="section-heading"><div><span class="eyebrow">DISCOVER</span><h2>Explore the web</h2></div><span class="muted">Search and open websites</span></div>
+  <div id="search-results" class="results muted">Search for a website or enter a complete https:// address to open it.</div>
+</section>
+<section id="create" class="section">
+  <div class="section-heading"><div><span class="eyebrow">CREATE</span><h2>AI Website Maker</h2></div><span class="pill">Preview before publishing</span></div>
+  <div class="builder-grid">
+    <div class="panel">
+      <label for="prompt">Describe the website you want</label>
+      <textarea id="prompt" rows="5" placeholder="Example: Create a professional Mad Airport Discord server rules website with clear sections and a blue aviation theme."></textarea>
+      <button id="generate-btn" class="primary">Generate website preview</button>
+      <p class="hint">This starter version creates a preview from your prompt. AI-powered generation can be connected after an AI provider is configured.</p>
+    </div>
+    <div class="panel preview-panel">
+      <div class="preview-top"><strong>Website preview</strong><span id="preview-state" class="status">Not generated</span></div>
+      <iframe id="preview-frame" title="Website preview" sandbox=""></iframe>
+      <div class="publish-row"><button id="done-btn" class="primary" disabled>Done — continue to publish</button></div>
+    </div>
+  </div>
+  <div id="publish-panel" class="panel publish-panel" hidden>
+    <h3>Publish your website</h3>
+    <label for="site-name">Type your website name (tip: No URL)</label>
+    <div class="slug-input"><input id="site-name" placeholder="mad-airport-rules" maxlength="48"><span>.madport.pages.dev/…</span></div>
+    <p class="hint">Your free public address will be <strong id="url-preview">madport.pages.dev/your-website</strong></p>
+    <button id="publish-btn" class="primary">Publish website</button>
+    <p id="publish-message" class="hint" role="status"></p>
+  </div>
+</section>
+<section id="tools" class="section">
+  <div class="section-heading"><div><span class="eyebrow">CONNECT</span><h2>Bot & Webhook Maker</h2></div></div>
+  <div class="tool-grid">
+    <article class="tool-card"><div class="tool-icon discord">◉</div><h3>Discord</h3><p>Plan a bot or webhook from a plain-language description.</p><button class="outline prompt-tool" data-platform="Discord">Create Discord bot / webhook</button></article>
+    <article class="tool-card"><div class="tool-icon telegram">➤</div><h3>Telegram</h3><p>Plan a Telegram bot and its commands.</p><button class="outline prompt-tool" data-platform="Telegram">Create Telegram bot</button></article>
+    <article class="tool-card"><div class="tool-icon whatsapp">◔</div><h3>WhatsApp</h3><p>Plan a WhatsApp Business Cloud API integration.</p><button class="outline prompt-tool" data-platform="WhatsApp">Create WhatsApp integration</button></article>
+  </div>
+  <p class="hint">These are starter interfaces, not live authorizations or deployed bots. Real connections require each platform's official setup and securely stored credentials.</p>
+</section>
+<section id="dashboard" class="section">
+  <div class="section-heading"><div><span class="eyebrow">YOUR SPACE</span><h2>MadPort Dashboard</h2></div><button id="refresh-btn" class="outline">Refresh</button></div>
+  <div id="site-list" class="site-list"><div class="empty-state">Your published websites will appear here.</div></div>
+</section>
+</main>
+<footer><a class="brand small" href="/"><span class="brand-mark">M</span> MadPort</a><span>Discover. Create. Connect.</span><span>Free-tier starter project</span></footer>
+<script src="/app.js" defer></script>
+</body></html>
