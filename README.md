@@ -28,3 +28,12 @@ The API provides `GET /api/sites` and `POST /api/sites`; published pages are ser
 - Add accounts, ownership checks, rate limits and moderation before allowing public publishing.
 - Cloudflare free-tier limits apply; free hosting cannot promise unlimited capacity or permanent uptime.
 - The `madport.pages.dev` address is only available if the Cloudflare Pages project name `madport` is available.
+
+## Discord webhook sender setup
+
+The homepage includes a protected Discord webhook sender. To enable it, open your Cloudflare Pages project and add these environment variables under **Settings → Variables and Secrets** for the Production environment:
+
+- `DISCORD_WEBHOOK_URL`: your Discord channel webhook URL. Keep it private.
+- `MADPORT_ACTION_KEY`: a long, private access key that you choose. Enter this key in MadPort when sending a message.
+
+Save the variables and redeploy. Never put the webhook URL or access key in GitHub source code or share them publicly. Anyone who knows both the configured webhook endpoint and access key can send messages through that webhook. This is a single configured webhook sender, not Discord OAuth or a general bot creator. Telegram and WhatsApp are not connected yet.
