@@ -54,11 +54,11 @@
 <section id="tools" class="section">
   <div class="section-heading"><div><span class="eyebrow">CONNECT</span><h2>Bot & Webhook Maker</h2></div></div>
   <div class="tool-grid">
-    <article class="tool-card"><div class="tool-icon discord">◉</div><h3>Discord</h3><p>Plan a bot or webhook from a plain-language description.</p><button class="outline prompt-tool" data-platform="Discord">Create Discord bot / webhook</button></article>
+    <article class="tool-card"><div class="tool-icon discord">◉</div><h3>Discord</h3><p>Send a message through your configured Discord webhook.</p><form id="discord-form" class="discord-form"><label for="discord-key">MadPort access key</label><input id="discord-key" type="password" autocomplete="off" required placeholder="Enter your private access key"><label for="discord-message">Message</label><textarea id="discord-message" rows="3" maxlength="1900" required placeholder="Write your Discord message…"></textarea><button class="primary" type="submit" id="discord-send">Send to Discord</button><p id="discord-status" class="hint" role="status"></p></form></article>
     <article class="tool-card"><div class="tool-icon telegram">➤</div><h3>Telegram</h3><p>Plan a Telegram bot and its commands.</p><button class="outline prompt-tool" data-platform="Telegram">Create Telegram bot</button></article>
     <article class="tool-card"><div class="tool-icon whatsapp">◔</div><h3>WhatsApp</h3><p>Plan a WhatsApp Business Cloud API integration.</p><button class="outline prompt-tool" data-platform="WhatsApp">Create WhatsApp integration</button></article>
   </div>
-  <p class="hint">These are starter interfaces, not live authorizations or deployed bots. Real connections require each platform's official setup and securely stored credentials.</p>
+  <p class="hint">Discord webhook sending becomes available after you configure the private Cloudflare variables described in the README. Telegram and WhatsApp are still setup-only interfaces.</p>
 </section>
 <section id="dashboard" class="section">
   <div class="section-heading"><div><span class="eyebrow">YOUR SPACE</span><h2>MadPort Dashboard</h2></div><button id="refresh-btn" class="outline">Refresh</button></div>
