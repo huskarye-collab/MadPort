@@ -1,5 +1,5 @@
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
-const validHtml=html=>/^<!doctype html[\\s>]/i.test(html)&&/<\\/html>\\s*$/i.test(html);
+const validHtml=html=>/^<!doctype html[\s>]/i.test(html)&&/<\/html>\s*$/i.test(html);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeHtml=html=>html.replace(/<head([^>]*)>/i,`<head$1><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'">`);
 
@@ -25,8 +25,8 @@ ${prompt}`;
   const result=await response.json();
   if(!response.ok)return json({error:result.error?.message||"The AI provider could not generate the website."},502);
   let html=(result.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
-  html=html.replace(/^```(?:html)?\\s*/i,"").replace(/\\s*```$/,"").trim();
-  if(!/^<!doctype html[\\s>]/i.test(html)||!/<\\/html>\\s*$/i.test(html))return json({error:"The AI did not return a complete HTML page. Please try again."},502);
+  html=html.replace(/^```(?:html)?\s*/i,"").replace(/\s*```$/,"").trim();
+  if(!/^<!doctype html[\s>]/i.test(html)||!/<\/html>\s*$/i.test(html))return json({error:"The AI did not return a complete HTML page. Please try again."},502);
   if(html.length>300000)return json({error:"The generated page is too large. Try a shorter description."},502);
   return json({html});
  }catch(e){return json({error:e.name==="TimeoutError"?"Website generation timed out. Please try again.":"Could not reach the AI service. Please try again."},502);}
@@ -58,15 +58,15 @@ async function commandWebhook(request){
  let body;try{body=await request.json();}catch{return json({error:"Invalid request."},400);}
  const message=String(body.message||"").trim();if(!message||message.length>1900)return json({error:"Message must be between 1 and 1900 characters."},400);
  let target;try{target=new URL(String(body.webhookUrl||""));}catch{return json({error:"Enter a valid Discord webhook URL."},400);}
- if(target.protocol!=="https:"||!["discord.com","www.discord.com"].includes(target.hostname)||!/^\\/api\\/webhooks\\/\\d+\\/[A-Za-z0-9._-]+$/.test(target.pathname))return json({error:"Only a valid official Discord webhook URL is accepted."},400);
+ if(target.protocol!=="https:"||!["discord.com","www.discord.com"].includes(target.hostname)||!/^\/api\/webhooks\/\d+\/[A-Za-z0-9._-]+$/.test(target.pathname))return json({error:"Only a valid official Discord webhook URL is accepted."},400);
  try{const sent=await fetch(target.href,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({content:message,allowed_mentions:{parse:[]}})});if(!sent.ok)return json({error:"Discord rejected the message. Check that your webhook is still active."},502);return json({ok:true});}catch{return json({error:"Could not reach Discord."},502);}
 }
 async function commandBot(request){
  let body;try{body=await request.json();}catch{return json({error:"Invalid request."},400);}
  const message=String(body.message||"").trim(),token=String(body.botToken||"").trim(),channelId=String(body.channelId||"").trim();
  if(!message||message.length>1900)return json({error:"Message must be between 1 and 1900 characters."},400);
- if(!/^\\d{17,20}$/.test(channelId))return json({error:"Enter a valid Discord channel ID."},400);
- if(token.length<20||token.length>256||/[\\s]/.test(token))return json({error:"Enter a valid bot token."},400);
+ if(!/^\d{17,20}$/.test(channelId))return json({error:"Enter a valid Discord channel ID."},400);
+ if(token.length<20||token.length>256||/[\s]/.test(token))return json({error:"Enter a valid bot token."},400);
  try{const sent=await fetch("https://discord.com/api/v10/channels/"+channelId+"/messages",{method:"POST",headers:{"Authorization":"Bot "+token,"Content-Type":"application/json"},body:JSON.stringify({content:message,allowed_mentions:{parse:[]}})});if(!sent.ok){if(sent.status===401)return json({error:"Discord rejected the bot token. Check the token and try again."},401);if(sent.status===403)return json({error:"The bot cannot send messages in that channel. Check its permissions and channel access."},403);if(sent.status===404)return json({error:"Channel not found. Check the channel ID and make sure the bot can access it."},404);return json({error:"Discord could not send the bot message. Check the bot and channel setup."},502);}return json({ok:true});}catch{return json({error:"Could not reach Discord."},502);}
 }
 
