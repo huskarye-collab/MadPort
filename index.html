@@ -52,13 +52,30 @@
   </div>
 </section>
 <section id="tools" class="section">
-  <div class="section-heading"><div><span class="eyebrow">CONNECT</span><h2>Bot & Webhook Maker</h2></div></div>
-  <div class="tool-grid">
-    <article class="tool-card"><div class="tool-icon discord">◉</div><h3>Discord</h3><p>Send a message through your configured Discord webhook.</p><form id="discord-form" class="discord-form"><label for="discord-key">MadPort access key</label><input id="discord-key" type="password" autocomplete="off" required placeholder="Enter your private access key"><label for="discord-message">Message</label><textarea id="discord-message" rows="3" maxlength="1900" required placeholder="Write your Discord message…"></textarea><button class="primary" type="submit" id="discord-send">Send to Discord</button><p id="discord-status" class="hint" role="status"></p></form></article>
+  <div class="section-heading"><div><span class="eyebrow">AUTOMATION</span><h2>Webhook & Bot Command Center</h2></div><span class="pill">Run on demand</span></div>
+  <p class="hint">Create saved commands with a name and prompt. Each Run sends that prompt to your own Discord webhook or bot. Credentials are requested when you run a command and are not saved by MadPort.</p>
+  <div class="command-create-grid">
+    <form id="webhook-command-form" class="panel command-form">
+      <div class="command-form-title"><span class="tool-icon discord">◉</span><h3>Create Webhook Command</h3></div>
+      <label for="webhook-command-name">Command name</label><input id="webhook-command-name" maxlength="40" required placeholder="e.g. Welcome message">
+      <label for="webhook-command-prompt">Prompt / message to send</label><textarea id="webhook-command-prompt" rows="3" maxlength="1900" required placeholder="Write the message this command should send…"></textarea>
+      <button class="primary" type="submit">Save Webhook Command</button>
+    </form>
+    <form id="bot-command-form" class="panel command-form">
+      <div class="command-form-title"><span class="tool-icon discord">◉</span><h3>Create Bot Command</h3></div>
+      <label for="bot-command-name">Command name</label><input id="bot-command-name" maxlength="40" required placeholder="e.g. Server announcement">
+      <label for="bot-command-prompt">Prompt / message to send</label><textarea id="bot-command-prompt" rows="3" maxlength="1900" required placeholder="Write the message this command should send…"></textarea>
+      <button class="primary" type="submit">Save Bot Command</button>
+    </form>
+  </div>
+  <div class="panel saved-commands-panel">
+    <div class="section-heading"><div><h3>My Saved Commands</h3><p class="hint">Saved on this device. Commands are available whenever MadPort is online.</p></div><button id="clear-commands" class="outline" type="button">Clear all</button></div>
+    <div id="saved-command-list" class="saved-command-list"><div class="empty-state">No commands yet. Create your first webhook or bot command above.</div></div>
+  </div>
+  <div class="tool-grid secondary-tool-grid">
     <article class="tool-card"><div class="tool-icon telegram">➤</div><h3>Telegram</h3><p>Plan a Telegram bot and its commands.</p><button class="outline prompt-tool" data-platform="Telegram">Create Telegram bot</button></article>
     <article class="tool-card"><div class="tool-icon whatsapp">◔</div><h3>WhatsApp</h3><p>Plan a WhatsApp Business Cloud API integration.</p><button class="outline prompt-tool" data-platform="WhatsApp">Create WhatsApp integration</button></article>
   </div>
-  <p class="hint">Discord webhook sending becomes available after you configure the private Cloudflare variables described in the README. Telegram and WhatsApp are still setup-only interfaces.</p>
 </section>
 <section id="youtube-feed" class="section">
   <div class="section-heading"><div><span class="eyebrow">YOUR SOCIAL WORLD</span><h2>Social Media Feeds</h2></div><span class="pill">Connect your account</span></div>
