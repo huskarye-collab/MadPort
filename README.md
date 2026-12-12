@@ -6,7 +6,7 @@ This website is a multiwebsite, where it has so many redirections to all website
 
 The first MadPort interface is now in this repository:
 - Google-inspired search homepage
-- Website prompt → preview → Done → website-name publishing flow
+- Gemini AI website generation → live preview → Done → website-name publishing flow
 - Dashboard listing published sites
 - Discord, Telegram and WhatsApp bot/webhook starter cards
 
@@ -19,7 +19,7 @@ The first MadPort interface is now in this repository:
 6. Bind a KV namespace with variable name exactly `SITES`.
 7. Redeploy so the Pages Functions receive the binding.
 
-The API provides `GET /api/sites` and `POST /api/sites`; published pages are served at `/your-site-name`.
+The APIs provide `POST /api/generate` for AI HTML generation, `GET /api/sites` and `POST /api/sites` for publishing; published pages are served at `/your-site-name`.
 
 ### Important starter limitations
 - The preview currently uses a simple built-in template. It is not yet connected to ChatGPT or another AI provider.
