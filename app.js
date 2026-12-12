@@ -2,11 +2,32 @@ const $=s=>document.querySelector(s);let currentSite=null;let sites=[];
 const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function slugify(s){return s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48)}
 function buildPreview(prompt){const safe=escapeHtml(prompt);const title=(prompt.match(/(?:called|named|title[: ]+)[“"]?([^”.,"\n]+)/i)||[])[1]||'Your new website';return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{font-family:Arial,sans-serif;margin:0;color:#17243b;background:#f5f8fc}header{background:#12345a;color:white;padding:25px 7%;font-weight:bold}main{max-width:760px;margin:55px auto;padding:32px;background:white;border-radius:16px;box-shadow:0 4px 24px #13294b12}h1{color:#12345a;font-size:30px}p{line-height:1.7;color:#526174}.tag{color:#1a73e8;font-size:12px;letter-spacing:2px;font-weight:bold}</style></head><body><header>MadPort · Website Preview</header><main><div class="tag">YOUR NEW WEBSITE</div><h1>'+escapeHtml(title)+'</h1><p>'+safe+'</p><p>This is a generated starter preview. You can refine the prompt and regenerate before publishing.</p></main></body></html>'}
-$('#generate-btn').addEventListener('click',()=>{const prompt=$('#prompt').value.trim();if(!prompt){$('#prompt').focus();return}currentSite={prompt,html:buildPreview(prompt)};$('#preview-frame').srcdoc=currentSite.html;$('#preview-state').textContent='Preview ready';$('#done-btn').disabled=false;$('#publish-panel').hidden=true});
+$('#generate-btn').addEventListener('click',async()=>{
+ const prompt=$('#prompt').value.trim();
+ if(!prompt){$('#prompt').focus();return}
+ const button=$('#generate-btn');
+ button.disabled=true;button.textContent='Creating with AI…';
+ $('#preview-state').textContent='Generating your website…';
+ $('#done-btn').disabled=true;$('#publish-panel').hidden=true;
+ try{
+  const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.error||'Website generation failed.');
+  currentSite={prompt,html:data.html};
+  $('#preview-frame').srcdoc=currentSite.html;
+  $('#preview-state').textContent='AI preview ready';
+  $('#done-btn').disabled=false;
+ }catch(error){
+  $('#preview-state').textContent='Generation failed';
+  $('#publish-message').textContent=error.message;
+ }finally{
+  button.disabled=false;button.textContent='Generate website preview';
+ }
+});
 $('#done-btn').addEventListener('click',()=>{if(!currentSite)return;$('#publish-panel').hidden=false;$('#site-name').value=slugify((currentSite.prompt.match(/Mad Airport/i)?'mad-airport-rules':'my-website'));updateUrl();$('#publish-panel').scrollIntoView({behavior:'smooth',block:'center'})});
 function updateUrl(){const slug=slugify($('#site-name').value)||'your-website';$('#url-preview').textContent=location.host+'/'+slug}
 $('#site-name').addEventListener('input',updateUrl);
-$('#publish-btn').addEventListener('click',async()=>{if(!currentSite)return;const slug=slugify($('#site-name').value);if(!slug){$('#publish-message').textContent='Please enter a valid website name.';return}const btn=$('#publish-btn');btn.disabled=true;$('#publish-message').textContent='Publishing…';try{const r=await fetch('/api/sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug,title:slug==='mad-airport-rules'?'OUR DISCORD SERVER RULES.':slug.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),prompt:currentSite.prompt})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Publishing failed');$('#publish-message').textContent='Published: '+location.origin+'/'+slug;$('#publish-panel').hidden=true;await loadSites()}catch(e){$('#publish-message').textContent=e.message==='Site publishing is not configured yet.'?'Cloudflare KV is not connected yet. Follow the README setup instructions to enable publishing.':e.message}finally{btn.disabled=false}});
+$('#publish-btn').addEventListener('click',async()=>{if(!currentSite)return;const slug=slugify($('#site-name').value);if(!slug){$('#publish-message').textContent='Please enter a valid website name.';return}const btn=$('#publish-btn');btn.disabled=true;$('#publish-message').textContent='Publishing…';try{const r=await fetch('/api/sites',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({slug,title:slug==='mad-airport-rules'?'OUR DISCORD SERVER RULES.':slug.replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase()),prompt:currentSite.prompt,html:currentSite.html})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Publishing failed');$('#publish-message').textContent='Published: '+location.origin+'/'+slug;$('#publish-panel').hidden=true;await loadSites()}catch(e){$('#publish-message').textContent=e.message==='Site publishing is not configured yet.'?'Cloudflare KV is not connected yet. Follow the README setup instructions to enable publishing.':e.message}finally{btn.disabled=false}});
 async function loadSites(){const host=$('#site-list');try{const r=await fetch('/api/sites');if(!r.ok)throw new Error();const d=await r.json();sites=d.sites||[];if(!sites.length){host.innerHTML='<div class="empty-state">No published websites yet. Create your first one above.</div>';return}const featured={slug:'our-discord-server-rules',title:'OUR DISCORD SERVER RULES.'};const all=[featured,...sites.filter(s=>s.slug!==featured.slug)];host.innerHTML=all.map(s=>'<article class="site-card"><h3>'+escapeHtml(s.title)+'</h3><a href="/'+encodeURIComponent(s.slug)+'" target="_blank" rel="noopener">'+location.host+'/'+escapeHtml(s.slug)+'</a><div class="meta"><span class="status">Published</span><small class="muted">Website</small></div></article>').join('')}catch{host.innerHTML='<div class="empty-state">Dashboard is ready. Connect the Cloudflare KV namespace to load and publish sites.</div>'}}
 $('#refresh-btn').addEventListener('click',loadSites);
 $('#search-form').addEventListener('submit',e=>{e.preventDefault();const q=$('#search-input').value.trim();const out=$('#search-results');if(!q)return;if(/^https?:\/\//i.test(q)){try{const u=new URL(q);if(!['http:','https:'].includes(u.protocol))throw 0;window.open(u.href,'_blank','noopener,noreferrer');out.textContent='Opened '+u.hostname}catch{out.textContent='Enter a valid http or https website address.'}return}const found=sites.filter(s=>(s.title+' '+s.slug).toLowerCase().includes(q.toLowerCase()));out.innerHTML=found.length?found.map(s=>'<p><a href="/'+encodeURIComponent(s.slug)+'">'+escapeHtml(s.title)+'</a></p>').join(''):'No matching MadPort websites found. Public internet-wide search needs a search provider/API.'});
