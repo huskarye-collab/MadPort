@@ -29,14 +29,20 @@ The API provides `GET /api/sites` and `POST /api/sites`; published pages are ser
 - Cloudflare free-tier limits apply; free hosting cannot promise unlimited capacity or permanent uptime.
 - The `madport.pages.dev` address is only available if the Cloudflare Pages project name `madport` is available.
 
-## Discord webhook sender setup
+## Webhook & Bot Command Center
 
-The homepage includes a protected Discord webhook sender. To enable it, open your Cloudflare Pages project and add these environment variables under **Settings → Variables and Secrets** for the Production environment:
+The dashboard now lets visitors create saved webhook commands and Discord bot commands. Each command stores only its name and message prompt in that browser's local storage. When the visitor presses **Run**, MadPort asks for their own webhook URL, or their bot token and destination channel ID, then sends the message through a Cloudflare Pages Function.
 
-- `DISCORD_WEBHOOK_URL`: your Discord channel webhook URL. Keep it private.
-- `MADPORT_ACTION_KEY`: a long, private access key that you choose. Enter this key in MadPort when sending a message.
+- `POST /api/command-webhook`: sends a message through the user's own Discord webhook.
+- `POST /api/command-bot`: sends a message through the user's own Discord bot to a channel the bot can access.
+- No Discord secrets are written to GitHub, Cloudflare variables, or local storage by this implementation. The credentials are supplied for that individual request and are not intentionally persisted by MadPort.
+- Users must create their webhook in Discord and have permission to manage webhooks. For bot sending, they must create their own Discord application/bot, invite it to the server with appropriate permissions, and provide the destination channel ID.
+- The bot feature sends messages on button press; it does not register slash commands or listen for Discord messages.
+- Commands are saved in the current browser/device only. There is no MadPort account or cloud sync yet.
+- “Available 24/7” means the saved Run feature is available whenever MadPort and Cloudflare Pages are reachable. It does not mean commands run on a timer or continuously in the background.
+- Never share a webhook URL or bot token. If exposed, regenerate the webhook or reset the bot token in Discord's Developer Portal.
 
-Save the variables and redeploy. Never put the webhook URL or access key in GitHub source code or share them publicly. Anyone who knows both the configured webhook endpoint and access key can send messages through that webhook. This is a single configured webhook sender, not Discord OAuth or a general bot creator. Telegram and WhatsApp are not connected yet.
+No Cloudflare environment variables are required for these two command endpoints. Cloudflare Pages Functions must be enabled by deploying this repository as a Pages project.
 
 ## New homepage features
 
