@@ -11,7 +11,43 @@ async function loadSites(){const host=$('#site-list');try{const r=await fetch('/
 $('#refresh-btn').addEventListener('click',loadSites);
 $('#search-form').addEventListener('submit',e=>{e.preventDefault();const q=$('#search-input').value.trim();const out=$('#search-results');if(!q)return;if(/^https?:\/\//i.test(q)){try{const u=new URL(q);if(!['http:','https:'].includes(u.protocol))throw 0;window.open(u.href,'_blank','noopener,noreferrer');out.textContent='Opened '+u.hostname}catch{out.textContent='Enter a valid http or https website address.'}return}const found=sites.filter(s=>(s.title+' '+s.slug).toLowerCase().includes(q.toLowerCase()));out.innerHTML=found.length?found.map(s=>'<p><a href="/'+encodeURIComponent(s.slug)+'">'+escapeHtml(s.title)+'</a></p>').join(''):'No matching MadPort websites found. Public internet-wide search needs a search provider/API.'});
 document.querySelectorAll('.prompt-tool').forEach(b=>b.addEventListener('click',()=>{const p=$('#prompt');p.value='Create a '+b.dataset.platform+' bot or webhook. I want it to: ';p.focus();$('#create').scrollIntoView({behavior:'smooth'})}));
-$('#discord-form').addEventListener('submit',async e=>{e.preventDefault();const btn=$('#discord-send'),status=$('#discord-status');btn.disabled=true;status.textContent='Sending…';try{const r=await fetch('/api/discord-send',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accessKey:$('#discord-key').value,message:$('#discord-message').value})});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not send message');status.textContent='Message sent to Discord.';$('#discord-message').value=''}catch(err){status.textContent=err.message}finally{btn.disabled=false}});
+// MadPort saved command system. Only command names and prompts are stored locally; credentials are never persisted.
+const COMMAND_STORAGE_KEY='madport.savedCommands.v1';
+function readCommands(){try{const value=JSON.parse(localStorage.getItem(COMMAND_STORAGE_KEY)||'[]');return Array.isArray(value)?value.filter(c=>c&&['webhook','bot'].includes(c.kind)&&typeof c.id==='string'&&typeof c.name==='string'&&typeof c.prompt==='string'):[]}catch{return []}}
+let savedCommands=readCommands();
+function persistCommands(){try{localStorage.setItem(COMMAND_STORAGE_KEY,JSON.stringify(savedCommands))}catch{}}
+function renderCommands(){
+ const host=$('#saved-command-list');
+ if(!savedCommands.length){host.innerHTML='<div class="empty-state">No commands yet. Create your first webhook or bot command above.</div>';return}
+ host.innerHTML=savedCommands.map(c=>'<article class="saved-command"><div class="saved-command-main"><span class="command-kind">'+(c.kind==='webhook'?'WEBHOOK':'DISCORD BOT')+'</span><strong>'+escapeHtml(c.name)+'</strong><p>'+escapeHtml(c.prompt)+'</p></div><div class="saved-command-actions"><button class="primary run-saved-command" data-id="'+escapeHtml(c.id)+'" type="button">Run</button><button class="outline delete-saved-command" data-id="'+escapeHtml(c.id)+'" type="button">Delete</button></div></article>').join('');
+}
+function addSavedCommand(kind,name,prompt){savedCommands.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),kind,name:name.trim(),prompt:prompt.trim()});persistCommands();renderCommands()}
+$('#webhook-command-form').addEventListener('submit',e=>{e.preventDefault();const name=$('#webhook-command-name').value.trim(),prompt=$('#webhook-command-prompt').value.trim();if(!name||!prompt)return;addSavedCommand('webhook',name,prompt);e.target.reset()});
+$('#bot-command-form').addEventListener('submit',e=>{e.preventDefault();const name=$('#bot-command-name').value.trim(),prompt=$('#bot-command-prompt').value.trim();if(!name||!prompt)return;addSavedCommand('bot',name,prompt);e.target.reset()});
+$('#clear-commands').addEventListener('click',()=>{if(!savedCommands.length)return;if(!confirm('Delete all saved commands from this device?'))return;savedCommands=[];persistCommands();renderCommands()});
+$('#saved-command-list').addEventListener('click',async e=>{
+ const run=e.target.closest('.run-saved-command'),del=e.target.closest('.delete-saved-command');
+ if(del){savedCommands=savedCommands.filter(c=>c.id!==del.dataset.id);persistCommands();renderCommands();return}
+ if(!run)return;
+ const command=savedCommands.find(c=>c.id===run.dataset.id);if(!command)return;
+ if(command.kind==='webhook'){
+   const webhookUrl=prompt('Paste YOUR Discord webhook URL for this run. MadPort will not save it:');
+   if(!webhookUrl)return;
+   await sendSavedCommand(run,'/api/command-webhook',{webhookUrl,message:command.prompt});
+ }else{
+   const botToken=prompt('Paste your Discord bot token for this run. MadPort will not save it:');
+   if(!botToken)return;
+   const channelId=prompt('Enter the Discord channel ID where your bot is allowed to send messages:');
+   if(!channelId)return;
+   await sendSavedCommand(run,'/api/command-bot',{botToken,channelId,message:command.prompt});
+ }
+});
+async function sendSavedCommand(button,endpoint,payload){
+ button.disabled=true;const old=button.textContent;button.textContent='Sending…';
+ try{const response=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const data=await response.json();if(!response.ok)throw new Error(data.error||'Command failed');button.textContent='Sent ✓';setTimeout(()=>{button.textContent=old;button.disabled=false},1800)}
+ catch(error){alert(error.message);button.textContent=old;button.disabled=false}
+}
+renderCommands();
 const socialPlaceholders={YouTube:'https://www.youtube.com/@yourchannel',TikTok:'https://www.tiktok.com/@youraccount',Instagram:'https://www.instagram.com/youraccount/'};
 $('#social-platform').addEventListener('change',()=>{$('#social-account').placeholder=socialPlaceholders[$('#social-platform').value]});
 $('#social-connect').addEventListener('click',async()=>{
