@@ -37,3 +37,10 @@ The homepage includes a protected Discord webhook sender. To enable it, open you
 - `MADPORT_ACTION_KEY`: a long, private access key that you choose. Enter this key in MadPort when sending a message.
 
 Save the variables and redeploy. Never put the webhook URL or access key in GitHub source code or share them publicly. Anyone who knows both the configured webhook endpoint and access key can send messages through that webhook. This is a single configured webhook sender, not Discord OAuth or a general bot creator. Telegram and WhatsApp are not connected yet.
+
+## New homepage features
+
+- **YouTube Feed:** visitors can paste a YouTube video URL and watch it in an embedded player. This is not an automatic subscriptions feed.
+- **FlightRadar24:** a dashboard shortcut opens FlightRadar24, where visitors can use the map and available aircraft 3D views. MadPort does not embed live flight data or provide its own 2D/3D tracker.
+- **Video Studio:** visitors can choose YouTube, Twitch, TikTok, or Instagram, enter an account URL and a prompt, and prepare a video brief. Actual AI video generation and automatic publishing are not implemented; each platform requires approved API access, OAuth/account authorization, and a video-generation service.
+- **AI ecosystem:** ChatGPT, Claude, Grok, Gemini and “10+ more” are displayed as planned provider integrations only. No provider is currently connected, so MadPort must not be described as powered by them until integrations are configured.
