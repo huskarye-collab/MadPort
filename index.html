@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header class="topbar"><a class="brand" href="/" aria-label="MadPort home"><span class="brand-mark">M</span><span>MadPort</span></a><nav><a href="#explore">Explore</a><a href="#create">Create</a><a href="#dashboard">Dashboard</a><a href="#youtube-feed">Social Feeds</a></nav></header>
+<header class="topbar"><a class="brand" href="/" aria-label="MadPort home"><span class="brand-mark">M</span><span>MadPort</span></a><nav><a href="#explore">Explore</a><a href="#create">Create</a><a href="#dashboard">Dashboard</a><a href="#youtube-feed">Social Feeds</a><a href="#media-player">Media</a></nav></header>
 <main>
 <section class="hero">
   <div class="eyebrow">YOUR INTERNET, YOUR TOOLS</div>
@@ -75,6 +75,29 @@
     </div>
     <div id="social-feed" class="social-feed muted" role="status">Connect an account to see its available feed here.</div>
     <p class="hint">You will need to sign in and approve access. An account URL by itself does not grant access. Feed access depends on each platform's official API permissions.</p>
+  </div>
+</section>
+<section id="media-player" class="section">
+  <div class="section-heading"><div><span class="eyebrow">YOUR MEDIA</span><h2>Background Music & Video Player</h2></div><span class="pill">Play your own media</span></div>
+  <div class="media-grid">
+    <div class="panel">
+      <h3>Background Music</h3>
+      <p class="hint">Choose an audio file from your device or paste a direct audio-file URL.</p>
+      <label for="music-file">Choose music file</label><input id="music-file" type="file" accept="audio/*">
+      <label for="music-url">Or paste an audio URL</label><input id="music-url" type="url" placeholder="https://example.com/music.mp3">
+      <div class="media-controls"><button id="music-play" class="primary" type="button">Play music</button><button id="music-mute" class="outline" type="button">Mute</button></div>
+      <label for="music-volume">Volume</label><input id="music-volume" type="range" min="0" max="1" step="0.01" value="0.35">
+      <audio id="background-audio" loop></audio>
+      <p id="music-status" class="hint" role="status">Music starts only after you press Play.</p>
+    </div>
+    <div class="panel">
+      <h3>Ultra HD Video Player</h3>
+      <p class="hint">Paste a supported video URL to watch it inside MadPort.</p>
+      <label for="media-video-url">Video URL</label><input id="media-video-url" type="url" placeholder="Paste a YouTube, Vimeo or direct MP4 URL">
+      <button id="load-media-video" class="primary" type="button">Load video</button>
+      <div id="media-video-frame" class="media-video-frame"><span class="muted">Your video will appear here.</span></div>
+      <p id="media-video-status" class="hint" role="status">4K is available only when the original video and provider support it. MadPort cannot upscale lower-resolution videos.</p>
+    </div>
   </div>
 </section>
 <section id="video-studio" class="section">
