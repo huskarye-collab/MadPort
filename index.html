@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header class="topbar"><a class="brand" href="/" aria-label="MadPort home"><span class="brand-mark">M</span><span>MadPort</span></a><nav><a href="#explore">Explore</a><a href="#create">Create</a><a href="#dashboard">Dashboard</a><a href="#youtube-feed">YouTube</a></nav></header>
+<header class="topbar"><a class="brand" href="/" aria-label="MadPort home"><span class="brand-mark">M</span><span>MadPort</span></a><nav><a href="#explore">Explore</a><a href="#create">Create</a><a href="#dashboard">Dashboard</a><a href="#youtube-feed">Social Feeds</a></nav></header>
 <main>
 <section class="hero">
   <div class="eyebrow">YOUR INTERNET, YOUR TOOLS</div>
@@ -61,12 +61,20 @@
   <p class="hint">Discord webhook sending becomes available after you configure the private Cloudflare variables described in the README. Telegram and WhatsApp are still setup-only interfaces.</p>
 </section>
 <section id="youtube-feed" class="section">
-  <div class="section-heading"><div><span class="eyebrow">WATCH</span><h2>YouTube Feed</h2></div><a class="outline" href="https://www.youtube.com/" target="_blank" rel="noopener">Open YouTube</a></div>
-  <div class="panel">
-    <label for="youtube-url">Paste a YouTube video URL to watch here</label>
-    <div class="inline-form"><input id="youtube-url" type="url" placeholder="https://www.youtube.com/watch?v=…"><button id="youtube-load" class="primary" type="button">Load video</button></div>
-    <div id="youtube-player" class="video-frame muted">Paste a YouTube video link to load the player.</div>
-    <p class="hint">This is an embedded video player, not a personalized or automatic subscriptions feed.</p>
+  <div class="section-heading"><div><span class="eyebrow">YOUR SOCIAL WORLD</span><h2>Social Media Feeds</h2></div><span class="pill">Connect your account</span></div>
+  <div class="panel social-connect-panel">
+    <label for="social-platform">Choose a platform</label>
+    <select id="social-platform"><option value="YouTube">YouTube</option><option value="TikTok">TikTok</option><option value="Instagram">Instagram</option></select>
+    <label for="social-account">Put your account URL here</label>
+    <input id="social-account" type="url" placeholder="https://www.youtube.com/@yourchannel">
+    <button id="social-connect" class="primary" type="button">Connect account</button>
+    <div id="social-loading" class="social-loading" hidden aria-live="polite">
+      <div class="gemini-spinner" aria-label="Loading"><svg viewBox="0 0 48 48" role="img" aria-label="Gemini"><path d="M24 3C26.8 14.8 33.2 21.2 45 24C33.2 26.8 26.8 33.2 24 45C21.2 33.2 14.8 26.8 3 24C14.8 21.2 21.2 14.8 24 3Z" fill="white"/></svg></div>
+      <strong>Loading…</strong>
+      <p id="social-loading-message" class="hint">Preparing secure account connection…</p>
+    </div>
+    <div id="social-feed" class="social-feed muted" role="status">Connect an account to see its available feed here.</div>
+    <p class="hint">You will need to sign in and approve access. An account URL by itself does not grant access. Feed access depends on each platform's official API permissions.</p>
   </div>
 </section>
 <section id="video-studio" class="section">
