@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header class="topbar"><a class="brand" href="/" aria-label="MadPort home"><span class="brand-mark">M</span><span>MadPort</span></a><nav><a href="#explore">Explore</a><a href="#create">Create</a><a href="#dashboard">Dashboard</a></nav></header>
+<header class="topbar"><a class="brand" href="/" aria-label="MadPort home"><span class="brand-mark">M</span><span>MadPort</span></a><nav><a href="#explore">Explore</a><a href="#create">Create</a><a href="#dashboard">Dashboard</a><a href="#youtube-feed">YouTube</a></nav></header>
 <main>
 <section class="hero">
   <div class="eyebrow">YOUR INTERNET, YOUR TOOLS</div>
@@ -60,8 +60,32 @@
   </div>
   <p class="hint">Discord webhook sending becomes available after you configure the private Cloudflare variables described in the README. Telegram and WhatsApp are still setup-only interfaces.</p>
 </section>
+<section id="youtube-feed" class="section">
+  <div class="section-heading"><div><span class="eyebrow">WATCH</span><h2>YouTube Feed</h2></div><a class="outline" href="https://www.youtube.com/" target="_blank" rel="noopener">Open YouTube</a></div>
+  <div class="panel">
+    <label for="youtube-url">Paste a YouTube video URL to watch here</label>
+    <div class="inline-form"><input id="youtube-url" type="url" placeholder="https://www.youtube.com/watch?v=…"><button id="youtube-load" class="primary" type="button">Load video</button></div>
+    <div id="youtube-player" class="video-frame muted">Paste a YouTube video link to load the player.</div>
+    <p class="hint">This is an embedded video player, not a personalized or automatic subscriptions feed.</p>
+  </div>
+</section>
+<section id="video-studio" class="section">
+  <div class="section-heading"><div><span class="eyebrow">CREATE & SHARE</span><h2>Make a video</h2></div><span class="pill">Video Studio preview</span></div>
+  <div class="panel">
+    <label for="video-platform">Where do you want to publish?</label>
+    <select id="video-platform"><option>YouTube</option><option>Twitch</option><option>TikTok</option><option>Instagram</option></select>
+    <label for="video-account">Your account or channel URL</label><input id="video-account" type="url" placeholder="https://…">
+    <label for="video-prompt">Describe the video you want</label><textarea id="video-prompt" rows="4" placeholder="Describe the topic, style, length and audience…"></textarea>
+    <button id="video-plan" class="primary" type="button">Prepare video plan</button>
+    <p id="video-plan-status" class="hint" role="status">This prepares a brief only. Video generation and automatic publishing require connected AI/video services and official platform authorization.</p>
+  </div>
+</section>
+<section id="ai-network" class="section">
+  <div class="section-heading"><div><span class="eyebrow">AI ECOSYSTEM</span><h2>AI tools supported by MadPort</h2></div></div>
+  <div class="panel"><p>Planned provider integrations include:</p><div class="provider-list"><span>ChatGPT</span><span>Claude</span><span>Grok</span><span>Gemini</span><span>+ 10 more</span></div><p class="hint">Provider names are shown as planned integrations. MadPort is not currently connected to these services and does not claim to be powered by them yet.</p></div>
+</section>
 <section id="dashboard" class="section">
-  <div class="section-heading"><div><span class="eyebrow">YOUR SPACE</span><h2>MadPort Dashboard</h2></div><button id="refresh-btn" class="outline">Refresh</button></div>
+  <div class="section-heading"><div><span class="eyebrow">YOUR SPACE</span><h2>MadPort Dashboard</h2></div><div class="dashboard-actions"><a class="outline" href="https://www.flightradar24.com/" target="_blank" rel="noopener">FlightRadar24 · 2D / 3D</a><button id="refresh-btn" class="outline">Refresh</button></div></div><p class="hint">FlightRadar24 opens in its own service. Select an aircraft there to explore its available map and 3D views.</p>
   <div id="site-list" class="site-list"><div class="empty-state">Your published websites will appear here.</div></div>
 </section>
 </main>
