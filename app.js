@@ -18,7 +18,7 @@ $('#generate-btn').addEventListener('click',async()=>{
   $('#preview-state').textContent='AI preview ready';
   $('#done-btn').disabled=false;
  }catch(error){
-  $('#preview-state').textContent='Generation failed';
+  $('#preview-state').textContent='Generation failed: '+error.message;
   $('#publish-message').textContent=error.message;
  }finally{
   button.disabled=false;button.textContent='Generate website preview';
