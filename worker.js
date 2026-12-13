@@ -10,26 +10,36 @@ async function generate(request,env){
  let body;try{body=await request.json();}catch{return json({error:"Invalid request body."},400);}
  const prompt=String(body.prompt||"").trim();
  if(prompt.length<5||prompt.length>2000)return json({error:"Describe your website in 5 to 2000 characters."},400);
- const instruction=`You are MadPort's website generator. Build a complete, polished, responsive website based on the user's description.
-Return only one complete HTML document, starting with <!doctype html> and ending with </html>.
-Put all CSS in a style element and all JavaScript in inline script elements.
-Do not use external scripts, external stylesheets, remote fonts, external iframes, network requests, fetch, XMLHttpRequest, WebSocket, service workers, or browser storage.
-Use only inline SVG, CSS shapes, and text for visuals. Make buttons and navigation work locally where possible.
-Do not add analytics, trackers, credential collection, payment forms, or requests for sensitive personal information.
-Do not claim that external accounts or services are connected.
-Use semantic accessible HTML, responsive layouts, and attractive design.
-User request:
-${prompt}`;
- try{
-  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text:instruction}]}],generationConfig:{temperature:0.35,maxOutputTokens:12000}}),signal:AbortSignal.timeout(110000)});
+ const base=`Create a polished, responsive, functional single-page website for MadPort from this request:
+${prompt}
+
+Output ONLY a complete HTML5 document. Begin with <!doctype html> and end with </html>.
+Include all CSS and JavaScript inline. No external resources, network calls, trackers, credential collection, or external account claims. Use semantic accessible HTML, attractive visual design, and working local interactions. Keep the page concise enough to finish completely.`;
+ const call=async(text,maxTokens)=>{
+  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text}]}],generationConfig:{temperature:0.25,maxOutputTokens:maxTokens}}),signal:AbortSignal.timeout(100000)});
   const result=await response.json();
-  if(!response.ok)return json({error:result.error?.message||"The AI provider could not generate the website."},502);
-  let html=(result.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
+  if(!response.ok)throw new Error(result.error?.message||"The AI provider could not generate the website.");
+  const candidate=result.candidates?.[0],parts=candidate?.content?.parts||[];
+  let html=parts.map(p=>p.text||"").join("").trim();
   html=html.replace(/^```(?:html)?\s*/i,"").replace(/\s*```$/,"").trim();
-  if(!/^<!doctype html[\s>]/i.test(html)||!/<\/html>\s*$/i.test(html))return json({error:"The AI did not return a complete HTML page. Please try again."},502);
-  if(html.length>300000)return json({error:"The generated page is too large. Try a shorter description."},502);
-  return json({html});
- }catch(e){return json({error:e.name==="TimeoutError"?"Website generation timed out. Please try again.":"Could not reach the AI service. Please try again."},502);}
+  const docStart=html.search(/<!doctype html\s*>/i);
+  if(docStart>0)html=html.slice(docStart).trim();
+  if(/^<html[\s>]/i.test(html))html="<!doctype html>"+html;
+  return {html,finishReason:candidate?.finishReason||"UNKNOWN"};
+ };
+ try{
+  let result=await call(base,20000);
+  if(!validHtml(result.html)){
+   const retryPrompt=`Your previous output was incomplete. Generate the website again from scratch. Return a SHORT, complete HTML5 document only, with <!doctype html> at the beginning and </html> at the end. Limit content and code so the entire document fits. No markdown fences. User request: ${prompt}`;
+   result=await call(retryPrompt,12000);
+  }
+  if(!validHtml(result.html)){
+   const reason=result.finishReason;
+   return json({error:reason==="MAX_TOKENS"?"The AI response was cut off because the website was too large. Try a shorter description.":"The AI returned an incomplete page. Please try a shorter or simpler description."},502);
+  }
+  if(result.html.length>300000)return json({error:"The generated page is too large. Try a shorter description."},502);
+  return json({html:result.html});
+ }catch(e){return json({error:e.name==="TimeoutError"?"Website generation timed out. Please try again.":e.message||"Could not reach the AI service. Please try again."},502);}
 }
 
 async function sites(request,env){
