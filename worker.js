@@ -4,46 +4,92 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"
 const safeHtml=html=>html.replace(/<head([^>]*)>/i,`<head$1><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'">`);
 
 
-async function listModels(){
+async function listModels(env){
  const results=await Promise.allSettled([
   fetch("https://openrouter.ai/api/v1/models?output_modalities=all&sort=most-popular",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||"OpenRouter catalogue unavailable");return (d.data||[]).filter(m=>m.id&&m.name).map(m=>({id:m.id,name:m.name,contextLength:m.context_length||null,outputModalities:m.architecture&&Array.isArray(m.architecture.output_modalities)?m.architecture.output_modalities:["unknown"],canGenerateText:!!(m.architecture&&Array.isArray(m.architecture.output_modalities)&&m.architecture.output_modalities.includes("text")),provider:"OpenRouter",generationReady:!!(m.architecture&&Array.isArray(m.architecture.output_modalities)&&m.architecture.output_modalities.includes("text"))}));}),
-  fetch("https://huggingface.co/api/models?pipeline_tag=text-generation&limit=300&sort=downloads",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)}).then(async r=>{if(!r.ok)throw new Error("Hugging Face catalogue unavailable");const d=await r.json();return (d||[]).filter(m=>m.id).map(m=>({id:"hf:"+m.id,name:m.id.split("/").pop()+" (Hugging Face)",contextLength:null,outputModalities:["text"],canGenerateText:false,provider:"Hugging Face",generationReady:false,discoveryOnly:true}));})
+  fetch("https://huggingface.co/api/models?pipeline_tag=text-generation&limit=1000&sort=downloads",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)}).then(async r=>{if(!r.ok)throw new Error("Hugging Face catalogue unavailable");const d=await r.json();return (d||[]).filter(m=>m.id).map(m=>({id:"hf:"+m.id,name:m.id.split("/").pop()+" (Hugging Face)",contextLength:null,outputModalities:["text"],canGenerateText:false,provider:"Hugging Face",generationReady:false,discoveryOnly:true}));})
  ]);
  const models=[],errors=[];
  if(results[0].status==="fulfilled")models.push(...results[0].value);else errors.push("OpenRouter");
- if(results[1].status==="fulfilled")models.push(...results[1].value);else errors.push("Hugging Face");
+ let hfDiscovery=[];
+ if(results[1].status==="fulfilled")hfDiscovery=results[1].value;else errors.push("Hugging Face catalogue");
+ models.push(...hfDiscovery);
+ let hfReadyCount=0;
+ if(env.HF_TOKEN){
+  try{
+   const response=await fetch("https://router.huggingface.co/v1/models",{headers:{accept:"application/json",authorization:"Bearer "+env.HF_TOKEN},signal:AbortSignal.timeout(20000)});
+   const data=await response.json();
+   if(!response.ok)throw new Error("Hugging Face inference model list unavailable");
+   const routed=(data.data||[]).filter(m=>m.id).map(m=>({id:"hf:"+m.id,name:(m.name||m.id)+" (Hugging Face Inference)",contextLength:m.context_length||null,outputModalities:["text"],canGenerateText:true,provider:"Hugging Face Inference",generationReady:true,discoveryOnly:false}));
+   const readyIds=new Set(routed.map(m=>m.id));
+   for(let i=0;i<models.length;i++){if(models[i].provider==="Hugging Face"&&readyIds.has(models[i].id)){const active=routed.find(m=>m.id===models[i].id);models[i]={...models[i],...active};}}
+   const existing=new Set(models.map(m=>m.id));
+   for(const model of routed){if(!existing.has(model.id))models.push(model);}
+   hfReadyCount=routed.length;
+  }catch{errors.push("Hugging Face inference status");}
+ }
  const unique=Array.from(new Map(models.map(m=>[m.id,m])).values());
  const ready=unique.filter(m=>m.generationReady).length;
- return json({models:unique,total:unique.length,generationReady:ready,discoveryOnly:unique.length-ready,sources:["OpenRouter","Hugging Face"],partialSources:errors,note:"OpenRouter text-output models are available for website generation. Hugging Face entries are discovery-only until an inference provider is connected."});
+ return json({models:unique,total:unique.length,generationReady:ready,discoveryOnly:unique.length-ready,sources:["OpenRouter","Hugging Face"],huggingFaceInferenceConnected:!!env.HF_TOKEN&&hfReadyCount>0,partialSources:errors,note:env.HF_TOKEN?"Only models returned by the Hugging Face Inference router are enabled for generation. Other Hugging Face catalogue entries remain discovery-only.":"OpenRouter text-output models are available for generation. Add HF_TOKEN as a Worker secret to enable supported Hugging Face Inference models; other Hugging Face entries remain discovery-only."});
 }
 async function generate(request,env){
  const origin=request.headers.get("Origin"),url=new URL(request.url);
  if(origin&&origin!==url.origin)return json({error:"Request origin not allowed."},403);
- if(!env.OPENROUTER_API_KEY)return json({error:"Multi-AI generation is not connected yet. Add OPENROUTER_API_KEY as a secret in the madport Worker, then try again."},503);
  let body;try{body=await request.json();}catch{return json({error:"Invalid request body."},400);}
  const prompt=String(body.prompt||"").trim();
  if(prompt.length<5||prompt.length>2000)return json({error:"Describe your website in 5 to 2000 characters."},400);
- const models=Array.isArray(body.models)?Array.from(new Set(body.models.map(x=>String(x).trim()).filter(x=>/^[A-Za-z0-9._:/-]{1,180}$/.test(x))) ): [];
+ const models=Array.isArray(body.models)?Array.from(new Set(body.models.map(x=>String(x).trim()).filter(x=>/^(?:hf:)?[A-Za-z0-9._:/-]{1,180}$/.test(x)))):[];
  if(!models.length)return json({error:"Select at least one AI model."},400);
  if(models.length>1000)return json({error:"Too many selected models. Please select a smaller model group."},400);
+ const openRouterModels=models.filter(id=>!id.startsWith("hf:"));
+ const hfModels=models.filter(id=>id.startsWith("hf:")).map(id=>id.slice(3));
  const base="Create a polished, responsive, functional single-page website for MadPort from this request:\n"+prompt+"\n\nReturn ONLY a complete HTML5 document. Begin with <!doctype html> and end with </html>. Include all CSS and JavaScript inline. No external resources, network calls, trackers, credential collection, or external account claims. Use semantic accessible HTML, attractive design, and working local interactions. Keep the page concise enough to finish completely.";
- const call=async(text,maxTokens)=>{
-  const payload={messages:[{role:"system",content:"You are an expert web developer. Return only complete, safe HTML documents."},{role:"user",content:text}],temperature:0.2,max_tokens:maxTokens};
-  if(models.length===1)payload.model=models[0];else payload.models=models;
-  const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+env.OPENROUTER_API_KEY,"http-referer":url.origin,"x-title":"MadPort AI Website Maker"},body:JSON.stringify(payload),signal:AbortSignal.timeout(85000)});
-  const result=await response.json();if(!response.ok)throw new Error(result.error&&result.error.message||"The selected AI providers could not generate the website (HTTP "+response.status+").");
+ const parseHtml=result=>{
   const choice=result.choices&&result.choices[0],content=choice&&choice.message&&choice.message.content;
   let html=typeof content==="string"?content:Array.isArray(content)?content.map(p=>p.text||"").join(""):"";
-  html=html.trim().replace(/^\`\`\`(?:html)?\s*/i,"").replace(/\s*\`\`\`$/,"").trim();
+  html=html.trim().replace(/^`{3}(?:html)?\s*/i,"").replace(/\s*`{3}$/,"").trim();
   const docStart=html.search(/<!doctype html\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\s>]/i.test(html))html="<!doctype html>"+html;
-  return {html,finishReason:choice&&choice.finish_reason||"UNKNOWN",model:result.model||models[0]};
+  return {html,finishReason:choice&&choice.finish_reason||"UNKNOWN",model:result.model||"unknown"};
  };
+ const payloadFor=text=>({messages:[{role:"system",content:"You are an expert web developer. Return only complete, safe HTML documents."},{role:"user",content:text}],temperature:0.2,max_tokens:12000});
+ const errors=[];
  try{
-  let result=await call(base,12000);
-  if(!validHtml(result.html))result=await call("Regenerate from scratch as a SHORT complete HTML5 document. Output only HTML, starting with <!doctype html> and ending with </html>. Keep all code concise. User request: "+prompt,12000);
-  if(!validHtml(result.html))return json({error:result.finishReason==="length"?"The selected AI stopped before finishing the page. Try a shorter description or choose a different model.":"The selected AI returned incomplete HTML. Try a simpler description or another selected model."},502);
-  if(result.html.length>300000)return json({error:"The generated page is too large. Try a shorter description."},502);
-  return json({html:result.html,model:result.model,selectedModelCount:models.length});
+  if(openRouterModels.length){
+   if(!env.OPENROUTER_API_KEY)errors.push("OpenRouter is not connected (OPENROUTER_API_KEY is missing).");
+   else{
+    const payload=payloadFor(base);
+    payload.models=openRouterModels;
+    const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+env.OPENROUTER_API_KEY,"http-referer":url.origin,"x-title":"MadPort AI Website Maker"},body:JSON.stringify(payload),signal:AbortSignal.timeout(85000)});
+    const result=await response.json();
+    if(response.ok){
+     let generated=parseHtml(result);
+     if(!validHtml(generated.html)){
+      const retry=payloadFor("Regenerate from scratch as a SHORT complete HTML5 document. Output only HTML, starting with <!doctype html> and ending with </html>. Keep all code concise. User request: "+prompt);
+      retry.model=result.model||openRouterModels[0];
+      const retryResponse=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+env.OPENROUTER_API_KEY,"http-referer":url.origin,"x-title":"MadPort AI Website Maker"},body:JSON.stringify(retry),signal:AbortSignal.timeout(85000)});
+      const retryData=await retryResponse.json();if(retryResponse.ok)generated=parseHtml(retryData);
+     }
+     if(validHtml(generated.html)&&generated.html.length<=300000)return json({html:generated.html,model:generated.model,provider:"OpenRouter",selectedModelCount:models.length});
+     errors.push("OpenRouter returned incomplete HTML.");
+    }else errors.push("OpenRouter: "+String(result.error&&result.error.message||"request failed").slice(0,300));
+   }
+  }
+  if(hfModels.length){
+   if(!env.HF_TOKEN)errors.push("Hugging Face is not connected. Add HF_TOKEN as a Worker secret.");
+   else{
+    for(const model of hfModels){
+     try{
+      const response=await fetch("https://router.huggingface.co/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+env.HF_TOKEN},body:JSON.stringify({...payloadFor(base),model}),signal:AbortSignal.timeout(45000)});
+      const result=await response.json();
+      if(!response.ok){errors.push(model+": "+String(result.error&&result.error.message||"inference unavailable").slice(0,180));continue;}
+      const generated=parseHtml(result);
+      if(validHtml(generated.html)&&generated.html.length<=300000)return json({html:generated.html,model:generated.model||model,provider:"Hugging Face Inference",selectedModelCount:models.length});
+      errors.push(model+": returned incomplete HTML.");
+     }catch(e){errors.push(model+": "+(e.name==="TimeoutError"?"timed out":"request failed"));}
+    }
+   }
+  }
+  return json({error:errors.slice(0,4).join(" ")||"None of the selected models could generate the website. Try a different supported model."},502);
  }catch(e){return json({error:e.name==="TimeoutError"?"AI generation timed out. Try again or select fewer models.":e.message||"Could not reach the selected AI service."},502);}
 }
 async function sites(request,env){
@@ -87,7 +133,7 @@ async function commandBot(request){
 export default {
  async fetch(request,env){
   const url=new URL(request.url),path=url.pathname;
-  if(path==="/api/models"&&request.method==="GET")return listModels();
+  if(path==="/api/models"&&request.method==="GET")return listModels(env);
   if(path==="/api/generate"&&request.method==="POST")return generate(request,env);
   if(path==="/api/sites"&&(request.method==="GET"||request.method==="POST"))return sites(request,env);
   if(path==="/api/command-webhook"&&request.method==="POST")return commandWebhook(request);
