@@ -34,7 +34,7 @@
       <label for="prompt">Describe the website you want</label>
       <textarea id="prompt" rows="5" placeholder="Example: Create a professional Mad Airport Discord server rules website with clear sections and a blue aviation theme."></textarea>
       <button id="generate-btn" class="primary">Generate website preview</button>
-      <p class="hint">Gemini AI builds your website. Preview the real page before publishing it.</p>
+      <p class="hint">Choose from the live AI model catalogue. Add an OpenRouter key to the MadPort Worker to enable model generation.</p>
     </div>
     <div class="panel preview-panel">
       <div class="preview-top"><strong>Website preview</strong><span id="preview-state" class="status">Not generated</span></div>
@@ -45,8 +45,8 @@
   <div id="publish-panel" class="panel publish-panel" hidden>
     <h3>Publish your website</h3>
     <label for="site-name">Type your website name (tip: No URL)</label>
-    <div class="slug-input"><input id="site-name" placeholder="mad-airport-rules" maxlength="48"><span>.madport.pages.dev/…</span></div>
-    <p class="hint">Your free public address will be <strong id="url-preview">madport.pages.dev/your-website</strong></p>
+    <div class="slug-input"><input id="site-name" placeholder="mad-airport-rules" maxlength="48"><span>.madport.huskarye.workers.dev/…</span></div>
+    <p class="hint">Your free public address will be <strong id="url-preview">madport.huskarye.workers.dev/your-website</strong></p>
     <button id="publish-btn" class="primary">Publish website</button>
     <p id="publish-message" class="hint" role="status"></p>
   </div>
@@ -130,7 +130,7 @@
 </section>
 <section id="ai-network" class="section">
   <div class="section-heading"><div><span class="eyebrow">AI ECOSYSTEM</span><h2>AI tools supported by MadPort</h2></div></div>
-  <div class="panel"><p>Planned provider integrations include:</p><div class="provider-list"><span>ChatGPT</span><span>Claude</span><span>Grok</span><span>Gemini</span><span>+ 10 more</span></div><p class="hint">Provider names are shown as planned integrations. MadPort is not currently connected to these services and does not claim to be powered by them yet.</p></div>
+  <div class="panel"><p>Choose from models made by multiple AI providers.</p><div id="ai-catalog-count" class="provider-list">Loading live model catalogue…</div><p class="hint">Actual generation requires an OPENROUTER_API_KEY secret in the MadPort Worker.</p></div>
 </section>
 <section id="dashboard" class="section">
   <div class="section-heading"><div><span class="eyebrow">YOUR SPACE</span><h2>MadPort Dashboard</h2></div><div class="dashboard-actions"><a class="outline" href="https://www.flightradar24.com/" target="_blank" rel="noopener">FlightRadar24 · 2D / 3D</a><button id="refresh-btn" class="outline">Refresh</button></div></div><p class="hint">FlightRadar24 opens in its own service. Select an aircraft there to explore its available map and 3D views.</p>
