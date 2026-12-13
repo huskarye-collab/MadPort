@@ -104,16 +104,36 @@ async function generate(request,env){
    if(!env.GEMINI_API_KEY)errors.push("Google Gemini is not connected. Add GEMINI_API_KEY as a Worker secret.");
    else{
     for(const model of geminiModels){
-     try{
-      const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:base}]}],generationConfig:{temperature:0.2,maxOutputTokens:8192}}),signal:AbortSignal.timeout(60000)});
-      const result=await response.json();
-      if(!response.ok){errors.push(model+": "+String(result.error&&result.error.message||"Gemini request failed").slice(0,180));continue;}
-      const content=(result.candidates||[]).flatMap(candidate=>candidate.content&&candidate.content.parts||[]).map(part=>part.text||"").join("");
-      let html=content.trim().replace(/^\`{3}(?:html)?\s*/i,"").replace(/\s*\`{3}$/,"").trim();
-      const docStart=html.search(/<!doctype html\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\s>]/i.test(html))html="<!doctype html>"+html;
-      if(validHtml(html)&&html.length<=300000)return json({html,model,provider:"Google Gemini",selectedModelCount:models.length});
-      errors.push(model+": returned incomplete HTML.");
-     }catch(e){errors.push(model+": "+(e.name==="TimeoutError"?"timed out":"request failed"));}
+     let completed=false;
+     const requests=[
+      {text:base,maxOutputTokens:4096,timeout:45000},
+      {text:"Build a small, complete, responsive single-page HTML website for this request: "+prompt+". Return only HTML from <!doctype html> to </html>. Put CSS and JavaScript inline. Keep the code compact and functional.",maxOutputTokens:3072,timeout:35000}
+     ];
+     for(let attempt=0;attempt<requests.length&&!completed;attempt++){
+      const job=requests[attempt];
+      try{
+       const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:job.text}]}],generationConfig:{temperature:0.2,maxOutputTokens:job.maxOutputTokens}}),signal:AbortSignal.timeout(job.timeout)});
+       const result=await response.json();
+       if(!response.ok){
+        const message=String(result.error&&result.error.message||"Gemini request failed").slice(0,180);
+        errors.push(model+": "+message);
+        if(response.status===400||response.status===401||response.status===403||response.status===404)break;
+        continue;
+       }
+       const candidate=(result.candidates||[])[0];
+       const content=(candidate&&candidate.content&&candidate.content.parts||[]).map(part=>part.text||"").join("");
+       let html=content.trim().replace(/^\`{3}(?:html)?\\s*/i,"").replace(/\\s*\`{3}$/,"").trim();
+       const docStart=html.search(/<!doctype html\\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\\s>]/i.test(html))html="<!doctype html>"+html;
+       if(validHtml(html)&&html.length<=300000){
+        completed=true;
+        return json({html,model,provider:"Google Gemini",selectedModelCount:models.length,retried:attempt>0});
+       }
+       const reason=candidate&&candidate.finishReason?String(candidate.finishReason):"incomplete response";
+       errors.push(model+": "+reason+"; retrying with a shorter website request.");
+      }catch(e){
+       errors.push(model+": "+(e.name==="TimeoutError"?"timed out":"request failed")+(attempt===0?"; trying a shorter request.":"."));
+      }
+     }
     }
    }
   }
