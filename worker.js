@@ -3,45 +3,45 @@ const validHtml=html=>/^<!doctype html[\s>]/i.test(html)&&/<\/html>\s*$/i.test(h
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const safeHtml=html=>html.replace(/<head([^>]*)>/i,`<head$1><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'">`);
 
+
+async function listModels(){
+ try{
+  const response=await fetch("https://openrouter.ai/api/v1/models?output_modalities=text&sort=most-popular",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)});
+  const data=await response.json();if(!response.ok)throw new Error(data.error&&data.error.message||"The model catalogue provider is unavailable.");
+  const models=(data.data||[]).filter(m=>m.id&&m.name&&(!m.architecture||!m.architecture.output_modalities||m.architecture.output_modalities.includes("text"))).map(m=>({id:m.id,name:m.name,contextLength:m.context_length||null}));
+  return json({models,total:models.length,source:"OpenRouter"});
+ }catch(e){return json({error:e.name==="TimeoutError"?"Loading the AI catalogue timed out. Please refresh.":e.message||"Could not load the AI catalogue."},502);}
+}
 async function generate(request,env){
  const origin=request.headers.get("Origin"),url=new URL(request.url);
  if(origin&&origin!==url.origin)return json({error:"Request origin not allowed."},403);
- if(!env.GEMINI_API_KEY)return json({error:"AI generation is not configured yet. Add GEMINI_API_KEY in Worker secrets."},503);
+ if(!env.OPENROUTER_API_KEY)return json({error:"Multi-AI generation is not connected yet. Add OPENROUTER_API_KEY as a secret in the madport Worker, then try again."},503);
  let body;try{body=await request.json();}catch{return json({error:"Invalid request body."},400);}
  const prompt=String(body.prompt||"").trim();
  if(prompt.length<5||prompt.length>2000)return json({error:"Describe your website in 5 to 2000 characters."},400);
- const base=`Create a polished, responsive, functional single-page website for MadPort from this request:
-${prompt}
-
-Output ONLY a complete HTML5 document. Begin with <!doctype html> and end with </html>.
-Include all CSS and JavaScript inline. No external resources, network calls, trackers, credential collection, or external account claims. Use semantic accessible HTML, attractive visual design, and working local interactions. Keep the page concise enough to finish completely.`;
+ const models=Array.isArray(body.models)?Array.from(new Set(body.models.map(x=>String(x).trim()).filter(x=>/^[A-Za-z0-9._:/-]{1,180}$/.test(x))) ): [];
+ if(!models.length)return json({error:"Select at least one AI model."},400);
+ if(models.length>1000)return json({error:"Too many selected models. Please select a smaller model group."},400);
+ const base="Create a polished, responsive, functional single-page website for MadPort from this request:\n"+prompt+"\n\nReturn ONLY a complete HTML5 document. Begin with <!doctype html> and end with </html>. Include all CSS and JavaScript inline. No external resources, network calls, trackers, credential collection, or external account claims. Use semantic accessible HTML, attractive design, and working local interactions. Keep the page concise enough to finish completely.";
  const call=async(text,maxTokens)=>{
-  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text}]}],generationConfig:{temperature:0.25,maxOutputTokens:maxTokens}}),signal:AbortSignal.timeout(100000)});
-  const result=await response.json();
-  if(!response.ok)throw new Error(result.error?.message||"The AI provider could not generate the website.");
-  const candidate=result.candidates?.[0],parts=candidate?.content?.parts||[];
-  let html=parts.map(p=>p.text||"").join("").trim();
-  html=html.replace(/^```(?:html)?\s*/i,"").replace(/\s*```$/,"").trim();
-  const docStart=html.search(/<!doctype html\s*>/i);
-  if(docStart>0)html=html.slice(docStart).trim();
-  if(/^<html[\s>]/i.test(html))html="<!doctype html>"+html;
-  return {html,finishReason:candidate?.finishReason||"UNKNOWN"};
+  const payload={messages:[{role:"system",content:"You are an expert web developer. Return only complete, safe HTML documents."},{role:"user",content:text}],temperature:0.2,max_tokens:maxTokens};
+  if(models.length===1)payload.model=models[0];else payload.models=models;
+  const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+env.OPENROUTER_API_KEY,"http-referer":url.origin,"x-title":"MadPort AI Website Maker"},body:JSON.stringify(payload),signal:AbortSignal.timeout(85000)});
+  const result=await response.json();if(!response.ok)throw new Error(result.error&&result.error.message||"The selected AI providers could not generate the website (HTTP "+response.status+").");
+  const choice=result.choices&&result.choices[0],content=choice&&choice.message&&choice.message.content;
+  let html=typeof content==="string"?content:Array.isArray(content)?content.map(p=>p.text||"").join(""):"";
+  html=html.trim().replace(/^\`\`\`(?:html)?\s*/i,"").replace(/\s*\`\`\`$/,"").trim();
+  const docStart=html.search(/<!doctype html\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\s>]/i.test(html))html="<!doctype html>"+html;
+  return {html,finishReason:choice&&choice.finish_reason||"UNKNOWN",model:result.model||models[0]};
  };
  try{
-  let result=await call(base,20000);
-  if(!validHtml(result.html)){
-   const retryPrompt=`Your previous output was incomplete. Generate the website again from scratch. Return a SHORT, complete HTML5 document only, with <!doctype html> at the beginning and </html> at the end. Limit content and code so the entire document fits. No markdown fences. User request: ${prompt}`;
-   result=await call(retryPrompt,12000);
-  }
-  if(!validHtml(result.html)){
-   const reason=result.finishReason;
-   return json({error:reason==="MAX_TOKENS"?"The AI response was cut off because the website was too large. Try a shorter description.":"The AI returned an incomplete page. Please try a shorter or simpler description."},502);
-  }
+  let result=await call(base,12000);
+  if(!validHtml(result.html))result=await call("Regenerate from scratch as a SHORT complete HTML5 document. Output only HTML, starting with <!doctype html> and ending with </html>. Keep all code concise. User request: "+prompt,12000);
+  if(!validHtml(result.html))return json({error:result.finishReason==="length"?"The selected AI stopped before finishing the page. Try a shorter description or choose a different model.":"The selected AI returned incomplete HTML. Try a simpler description or another selected model."},502);
   if(result.html.length>300000)return json({error:"The generated page is too large. Try a shorter description."},502);
-  return json({html:result.html});
- }catch(e){return json({error:e.name==="TimeoutError"?"Website generation timed out. Please try again.":e.message||"Could not reach the AI service. Please try again."},502);}
+  return json({html:result.html,model:result.model,selectedModelCount:models.length});
+ }catch(e){return json({error:e.name==="TimeoutError"?"AI generation timed out. Try again or select fewer models.":e.message||"Could not reach the selected AI service."},502);}
 }
-
 async function sites(request,env){
  if(!env.SITES)return json({error:"Site publishing is not configured yet. Add the SITES KV binding."},503);
  if(request.method==="GET"){
@@ -83,6 +83,7 @@ async function commandBot(request){
 export default {
  async fetch(request,env){
   const url=new URL(request.url),path=url.pathname;
+  if(path==="/api/models"&&request.method==="GET")return listModels();
   if(path==="/api/generate"&&request.method==="POST")return generate(request,env);
   if(path==="/api/sites"&&(request.method==="GET"||request.method==="POST"))return sites(request,env);
   if(path==="/api/command-webhook"&&request.method==="POST")return commandWebhook(request);
