@@ -6,10 +6,10 @@ const safeHtml=html=>html.replace(/<head([^>]*)>/i,`<head$1><meta http-equiv="Co
 
 async function listModels(){
  try{
-  const response=await fetch("https://openrouter.ai/api/v1/models?output_modalities=text&sort=most-popular",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)});
+  const response=await fetch("https://openrouter.ai/api/v1/models?output_modalities=all&sort=most-popular",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)});
   const data=await response.json();if(!response.ok)throw new Error(data.error&&data.error.message||"The model catalogue provider is unavailable.");
-  const models=(data.data||[]).filter(m=>m.id&&m.name&&(!m.architecture||!m.architecture.output_modalities||m.architecture.output_modalities.includes("text"))).map(m=>({id:m.id,name:m.name,contextLength:m.context_length||null}));
-  return json({models,total:models.length,source:"OpenRouter"});
+  const models=(data.data||[]).filter(m=>m.id&&m.name).map(m=>({id:m.id,name:m.name,contextLength:m.context_length||null,outputModalities:m.architecture&&Array.isArray(m.architecture.output_modalities)?m.architecture.output_modalities:["unknown"],canGenerateText:!!(m.architecture&&Array.isArray(m.architecture.output_modalities)&&m.architecture.output_modalities.includes("text"))}));
+  return json({models,total:models.length,source:"OpenRouter",note:"The catalogue includes text, image, audio, video, embedding and other model types. Only text-output models are enabled for website generation."});
  }catch(e){return json({error:e.name==="TimeoutError"?"Loading the AI catalogue timed out. Please refresh.":e.message||"Could not load the AI catalogue."},502);}
 }
 async function generate(request,env){
