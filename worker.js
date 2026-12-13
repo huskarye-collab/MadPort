@@ -39,7 +39,7 @@ async function listModels(env){
  }
  const unique=Array.from(new Map(models.map(m=>[m.id,m])).values());
  const ready=unique.filter(m=>m.generationReady).length;
- return json({models:unique,total:unique.length,generationReady:ready,discoveryOnly:unique.length-ready,sources:["OpenRouter","Hugging Face"],huggingFaceInferenceConnected:!!env.HF_TOKEN&&hfReadyCount>0,partialSources:errors,note:env.HF_TOKEN?"Only models returned by the Hugging Face Inference router are enabled for generation. Other Hugging Face catalogue entries remain discovery-only.":"OpenRouter text-output models are available for generation. Add HF_TOKEN as a Worker secret to enable supported Hugging Face Inference models; other Hugging Face entries remain discovery-only."});
+ return json({models:unique,total:unique.length,generationReady:ready,discoveryOnly:unique.length-ready,sources:["OpenRouter","Hugging Face","Google Gemini"],googleGeminiConnected:!!env.GEMINI_API_KEY,huggingFaceInferenceConnected:!!env.HF_TOKEN&&hfReadyCount>0,partialSources:errors,note:"Only provider models with configured credentials and a supported generation endpoint are marked ready. Add HF_TOKEN to enable supported Hugging Face Inference models; OpenRouter models require OPENROUTER_API_KEY."});
 }
 async function generate(request,env){
  const origin=request.headers.get("Origin"),url=new URL(request.url);
@@ -108,8 +108,8 @@ async function generate(request,env){
       const result=await response.json();
       if(!response.ok){errors.push(model+": "+String(result.error&&result.error.message||"Gemini request failed").slice(0,180));continue;}
       const content=(result.candidates||[]).flatMap(candidate=>candidate.content&&candidate.content.parts||[]).map(part=>part.text||"").join("");
-      let html=content.trim().replace(/^\`{3}(?:html)?\\s*/i,"").replace(/\\s*\`{3}$/,"").trim();
-      const docStart=html.search(/<!doctype html\\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\\s>]/i.test(html))html="<!doctype html>"+html;
+      let html=content.trim().replace(/^\`{3}(?:html)?\s*/i,"").replace(/\s*\`{3}$/,"").trim();
+      const docStart=html.search(/<!doctype html\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\s>]/i.test(html))html="<!doctype html>"+html;
       if(validHtml(html)&&html.length<=300000)return json({html,model,provider:"Google Gemini",selectedModelCount:models.length});
       errors.push(model+": returned incomplete HTML.");
      }catch(e){errors.push(model+": "+(e.name==="TimeoutError"?"timed out":"request failed"));}
