@@ -33,7 +33,8 @@ async function listModels(env){
    const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models?key="+encodeURIComponent(env.GEMINI_API_KEY),{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)});
    const data=await response.json();
    if(!response.ok)throw new Error("Gemini model list unavailable");
-   const gemini=(data.models||[]).filter(m=>m.name&&Array.isArray(m.supportedGenerationMethods)&&m.supportedGenerationMethods.includes("generateContent")).map(m=>{const id=m.name.replace(/^models\//,"");return {id:"gm:"+id,name:(m.displayName||id)+" (Google Gemini)",contextLength:m.inputTokenLimit||null,outputModalities:["text"],canGenerateText:true,provider:"Google Gemini",generationReady:true,discoveryOnly:false};});
+   const gemini=(data.models||[]).filter(m=>m.name&&!/^models\/gemini-2\.5-/.test(m.name)&&Array.isArray(m.supportedGenerationMethods)&&m.supportedGenerationMethods.includes("generateContent")).map(m=>{const id=m.name.replace(/^models\//,"");return {id:"gm:"+id,name:(m.displayName||id)+" (Google Gemini)",contextLength:m.inputTokenLimit||null,outputModalities:["text"],canGenerateText:true,provider:"Google Gemini",generationReady:true,discoveryOnly:false};});
+   gemini.sort((a,b)=>(a.id==="gm:gemini-3.8-flash"?0:a.id==="gm:gemini-3.5-flash-lite"?1:2)-(b.id==="gm:gemini-3.8-flash"?0:b.id==="gm:gemini-3.5-flash-lite"?1:2));
    models.unshift(...gemini);
   }catch{errors.push("Google Gemini model catalogue");}
  }
@@ -50,7 +51,7 @@ async function generate(request,env){
  const models=Array.isArray(body.models)?Array.from(new Set(body.models.map(x=>String(x).trim()).filter(x=>/^(?:hf:)?[A-Za-z0-9._:/-]{1,180}$/.test(x)))):[];
  if(!models.length)return json({error:"Select at least one AI model."},400);
  if(models.length>1000)return json({error:"Too many selected models. Please select a smaller model group."},400);
- const openRouterModels=models.filter(id=>!id.startsWith("hf:"));
+ const openRouterModels=models.filter(id=>!id.startsWith("hf:")&&!id.startsWith("gm:"));
  const hfModels=models.filter(id=>id.startsWith("hf:")).map(id=>id.slice(3));
  const geminiModels=models.filter(id=>id.startsWith("gm:")).map(id=>id.slice(3));
  const base="Create a polished, responsive, functional single-page website for MadPort from this request:\n"+prompt+"\n\nReturn ONLY a complete HTML5 document. Begin with <!doctype html> and end with </html>. Include all CSS and JavaScript inline. No external resources, network calls, trackers, credential collection, or external account claims. Use semantic accessible HTML, attractive design, and working local interactions. Keep the page concise enough to finish completely.";
