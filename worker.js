@@ -122,8 +122,8 @@ async function generate(request,env){
        }
        const candidate=(result.candidates||[])[0];
        const content=(candidate&&candidate.content&&candidate.content.parts||[]).map(part=>part.text||"").join("");
-       let html=content.trim().replace(/^\`{3}(?:html)?\\s*/i,"").replace(/\\s*\`{3}$/,"").trim();
-       const docStart=html.search(/<!doctype html\\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\\s>]/i.test(html))html="<!doctype html>"+html;
+       let html=content.trim().replace(/^\`{3}(?:html)?\s*/i,"").replace(/\s*\`{3}$/,"").trim();
+       const docStart=html.search(/<!doctype html\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\s>]/i.test(html))html="<!doctype html>"+html;
        if(validHtml(html)&&html.length<=300000){
         completed=true;
         return json({html,model,provider:"Google Gemini",selectedModelCount:models.length,retried:attempt>0});
