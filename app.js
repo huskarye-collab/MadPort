@@ -9,19 +9,20 @@ aiPicker.innerHTML='<div class="ai-picker-head"><strong>Choose AI models</strong
 $('#prompt').parentElement.insertBefore(aiPicker,$('#prompt'));
 function renderAiModels(){
  const q=$('#ai-model-search').value.trim().toLowerCase();
- const shown=availableModels.filter(m=>(m.name+' '+m.id).toLowerCase().includes(q)).slice(0,100);
- $('#ai-model-list').innerHTML=shown.length?shown.map(m=>'<label class="ai-model-option"><input type="checkbox" data-ai-model="'+escapeHtml(m.id)+'" '+(selectedModels.includes(m.id)?'checked':'')+'><span><strong>'+escapeHtml(m.name)+'</strong><small>'+escapeHtml(m.id)+'</small></span></label>').join(''):'<p class="hint">No matching models.</p>';
- $('#ai-model-count').textContent=selectedModels.length+' selected · '+availableModels.length+' available';
+ const shown=availableModels.filter(m=>(m.name+' '+m.id+' '+(m.outputModalities||[]).join(' ')).toLowerCase().includes(q)).slice(0,150);
+ $('#ai-model-list').innerHTML=shown.length?shown.map(m=>{const enabled=!!m.canGenerateText;return '<label class="ai-model-option'+(enabled?'':' ai-model-unavailable')+'"><input type="checkbox" data-ai-model="'+escapeHtml(m.id)+'" '+(enabled?'':'disabled title="This model does not produce text, so it cannot build a website"')+' '+(selectedModels.includes(m.id)?'checked':'')+'><span><strong>'+escapeHtml(m.name)+'</strong><small>'+escapeHtml(m.id)+' · '+escapeHtml((m.outputModalities||['unknown']).join(', '))+(enabled?' · Website generation':' · Other AI task')+'</small></span></label>'}).join(''):'<p class="hint">No matching models.</p>';
+ const ready=availableModels.filter(m=>m.canGenerateText).length;
+ $('#ai-model-count').textContent=selectedModels.length+' selected · '+availableModels.length+' catalogue entries ('+ready+' website-capable)';
 }
 async function loadAiModels(){
  try{const r=await fetch('/api/models');const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load AI models.');
- availableModels=Array.isArray(d.models)?d.models:[];if(!selectedModels.length&&availableModels.length)selectedModels=[availableModels[0].id];renderAiModels();
- const catalog=$('#ai-catalog-count');if(catalog)catalog.textContent=availableModels.length+' live text models available';
+ availableModels=Array.isArray(d.models)?d.models:[];if(!selectedModels.length&&availableModels.length)selectedModels=[(availableModels.find(m=>m.canGenerateText)||availableModels[0]).id];renderAiModels();
+ const catalog=$('#ai-catalog-count');if(catalog)catalog.textContent=availableModels.length+' live models across all AI task types';
  }catch(e){$('#ai-model-count').textContent='Model catalogue unavailable';$('#ai-model-list').innerHTML='<p class="hint">'+escapeHtml(e.message)+'</p>'}
 }
 $('#ai-model-search').addEventListener('input',renderAiModels);
 $('#ai-model-list').addEventListener('change',e=>{const input=e.target.closest('input[data-ai-model]');if(!input)return;if(input.checked){if(!selectedModels.includes(input.dataset.aiModel))selectedModels.push(input.dataset.aiModel)}else selectedModels=selectedModels.filter(id=>id!==input.dataset.aiModel);renderAiModels()});
-$('#ai-select-all').addEventListener('click',()=>{selectedModels=availableModels.map(m=>m.id);renderAiModels()});
+$('#ai-select-all').addEventListener('click',()=>{selectedModels=availableModels.filter(m=>m.canGenerateText).map(m=>m.id);renderAiModels()});
 $('#ai-clear-all').addEventListener('click',()=>{selectedModels=[];renderAiModels()});
 loadAiModels();
 
