@@ -5,12 +5,16 @@ const safeHtml=html=>html.replace(/<head([^>]*)>/i,`<head$1><meta http-equiv="Co
 
 
 async function listModels(){
- try{
-  const response=await fetch("https://openrouter.ai/api/v1/models?output_modalities=all&sort=most-popular",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)});
-  const data=await response.json();if(!response.ok)throw new Error(data.error&&data.error.message||"The model catalogue provider is unavailable.");
-  const models=(data.data||[]).filter(m=>m.id&&m.name).map(m=>({id:m.id,name:m.name,contextLength:m.context_length||null,outputModalities:m.architecture&&Array.isArray(m.architecture.output_modalities)?m.architecture.output_modalities:["unknown"],canGenerateText:!!(m.architecture&&Array.isArray(m.architecture.output_modalities)&&m.architecture.output_modalities.includes("text"))}));
-  return json({models,total:models.length,source:"OpenRouter",note:"The catalogue includes text, image, audio, video, embedding and other model types. Only text-output models are enabled for website generation."});
- }catch(e){return json({error:e.name==="TimeoutError"?"Loading the AI catalogue timed out. Please refresh.":e.message||"Could not load the AI catalogue."},502);}
+ const results=await Promise.allSettled([
+  fetch("https://openrouter.ai/api/v1/models?output_modalities=all&sort=most-popular",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||"OpenRouter catalogue unavailable");return (d.data||[]).filter(m=>m.id&&m.name).map(m=>({id:m.id,name:m.name,contextLength:m.context_length||null,outputModalities:m.architecture&&Array.isArray(m.architecture.output_modalities)?m.architecture.output_modalities:["unknown"],canGenerateText:!!(m.architecture&&Array.isArray(m.architecture.output_modalities)&&m.architecture.output_modalities.includes("text")),provider:"OpenRouter",generationReady:!!(m.architecture&&Array.isArray(m.architecture.output_modalities)&&m.architecture.output_modalities.includes("text"))}));}),
+  fetch("https://huggingface.co/api/models?pipeline_tag=text-generation&limit=300&sort=downloads",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)}).then(async r=>{if(!r.ok)throw new Error("Hugging Face catalogue unavailable");const d=await r.json();return (d||[]).filter(m=>m.id).map(m=>({id:"hf:"+m.id,name:m.id.split("/").pop()+" (Hugging Face)",contextLength:null,outputModalities:["text"],canGenerateText:false,provider:"Hugging Face",generationReady:false,discoveryOnly:true}));})
+ ]);
+ const models=[],errors=[];
+ if(results[0].status==="fulfilled")models.push(...results[0].value);else errors.push("OpenRouter");
+ if(results[1].status==="fulfilled")models.push(...results[1].value);else errors.push("Hugging Face");
+ const unique=Array.from(new Map(models.map(m=>[m.id,m])).values());
+ const ready=unique.filter(m=>m.generationReady).length;
+ return json({models:unique,total:unique.length,generationReady:ready,discoveryOnly:unique.length-ready,sources:["OpenRouter","Hugging Face"],partialSources:errors,note:"OpenRouter text-output models are available for website generation. Hugging Face entries are discovery-only until an inference provider is connected."});
 }
 async function generate(request,env){
  const origin=request.headers.get("Origin"),url=new URL(request.url);
