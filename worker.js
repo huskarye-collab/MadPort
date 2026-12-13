@@ -48,96 +48,87 @@ async function generate(request,env){
  let body;try{body=await request.json();}catch{return json({error:"Invalid request body."},400);}
  const prompt=String(body.prompt||"").trim();
  if(prompt.length<5||prompt.length>2000)return json({error:"Describe your website in 5 to 2000 characters."},400);
- const models=Array.isArray(body.models)?Array.from(new Set(body.models.map(x=>String(x).trim()).filter(x=>/^(?:hf:)?[A-Za-z0-9._:/-]{1,180}$/.test(x)))):[];
+ const models=Array.isArray(body.models)?Array.from(new Set(body.models.map(x=>String(x).trim()).filter(x=>/^(?:hf:|gm:)?[A-Za-z0-9._:/-]{1,180}$/.test(x)))):[];
  if(!models.length)return json({error:"Select at least one AI model."},400);
  if(models.length>1000)return json({error:"Too many selected models. Please select a smaller model group."},400);
  const openRouterModels=models.filter(id=>!id.startsWith("hf:")&&!id.startsWith("gm:"));
  const hfModels=models.filter(id=>id.startsWith("hf:")).map(id=>id.slice(3));
  const geminiModels=models.filter(id=>id.startsWith("gm:")).map(id=>id.slice(3));
  const base="Create a polished, responsive, functional single-page website for MadPort from this request:\n"+prompt+"\n\nReturn ONLY a complete HTML5 document. Begin with <!doctype html> and end with </html>. Include all CSS and JavaScript inline. No external resources, network calls, trackers, credential collection, or external account claims. Use semantic accessible HTML, attractive design, and working local interactions. Keep the page concise enough to finish completely.";
- const parseHtml=result=>{
+ const compact="Build a concise, complete, responsive HTML5 website for this request: "+prompt+". Return only HTML, from <!doctype html> through </html>. Include inline CSS and JavaScript. Keep the implementation compact and functional.";
+ const parseOpenAI=result=>{
   const choice=result.choices&&result.choices[0],content=choice&&choice.message&&choice.message.content;
   let html=typeof content==="string"?content:Array.isArray(content)?content.map(p=>p.text||"").join(""):"";
-  html=html.trim().replace(/^`{3}(?:html)?\s*/i,"").replace(/\s*`{3}$/,"").trim();
+  html=html.trim().replace(/^\x60{3}(?:html)?\s*/i,"").replace(/\s*\x60{3}$/,"").trim();
   const docStart=html.search(/<!doctype html\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\s>]/i.test(html))html="<!doctype html>"+html;
-  return {html,finishReason:choice&&choice.finish_reason||"UNKNOWN",model:result.model||"unknown"};
+  return {html,model:result.model||"unknown"};
  };
  const payloadFor=text=>({messages:[{role:"system",content:"You are an expert web developer. Return only complete, safe HTML documents."},{role:"user",content:text}],temperature:0.2,max_tokens:12000});
  const errors=[];
+ const makeResult=(html,model,provider,retried=false)=>json({html,model,provider,selectedModelCount:models.length,retried});
+ const validResult=html=>validHtml(html)&&html.length<=300000;
  try{
   if(openRouterModels.length){
    if(!env.OPENROUTER_API_KEY)errors.push("OpenRouter is not connected (OPENROUTER_API_KEY is missing).");
    else{
-    const payload=payloadFor(base);
-    payload.models=openRouterModels;
-    const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+env.OPENROUTER_API_KEY,"http-referer":url.origin,"x-title":"MadPort AI Website Maker"},body:JSON.stringify(payload),signal:AbortSignal.timeout(85000)});
-    const result=await response.json();
-    if(response.ok){
-     let generated=parseHtml(result);
-     if(!validHtml(generated.html)){
-      const retry=payloadFor("Regenerate from scratch as a SHORT complete HTML5 document. Output only HTML, starting with <!doctype html> and ending with </html>. Keep all code concise. User request: "+prompt);
-      retry.model=result.model||openRouterModels[0];
-      const retryResponse=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+env.OPENROUTER_API_KEY,"http-referer":url.origin,"x-title":"MadPort AI Website Maker"},body:JSON.stringify(retry),signal:AbortSignal.timeout(85000)});
-      const retryData=await retryResponse.json();if(retryResponse.ok)generated=parseHtml(retryData);
-     }
-     if(validHtml(generated.html)&&generated.html.length<=300000)return json({html:generated.html,model:generated.model,provider:"OpenRouter",selectedModelCount:models.length});
-     errors.push("OpenRouter returned incomplete HTML.");
-    }else errors.push("OpenRouter: "+String(result.error&&result.error.message||"request failed").slice(0,300));
-   }
-  }
-  if(hfModels.length){
-   if(!env.HF_TOKEN)errors.push("Hugging Face is not connected. Add HF_TOKEN as a Worker secret.");
-   else{
-    for(const model of hfModels){
+    const headers={"content-type":"application/json","authorization":"Bearer "+env.OPENROUTER_API_KEY,"http-referer":url.origin,"x-title":"MadPort AI Website Maker"};
+    try{
+     const payload=payloadFor(base);payload.models=openRouterModels;
+     const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(80000)});
+     const result=await response.json();
+     if(response.ok){const generated=parseOpenAI(result);if(validResult(generated.html))return makeResult(generated.html,generated.model,"OpenRouter");errors.push("OpenRouter fallback route returned incomplete HTML; trying selected models individually.");}
+     else errors.push("OpenRouter fallback route: "+String(result.error&&result.error.message||"request failed").slice(0,220));
+    }catch(e){errors.push("OpenRouter fallback route "+(e.name==="TimeoutError"?"timed out":"failed")+"; trying selected models individually.");}
+    for(const model of openRouterModels.slice(0,12)){
      try{
-      const response=await fetch("https://router.huggingface.co/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+env.HF_TOKEN},body:JSON.stringify({...payloadFor(base),model}),signal:AbortSignal.timeout(45000)});
+      const payload=payloadFor(compact);payload.model=model;
+      const response=await fetch("https://openrouter.ai/api/v1/chat/completions",{method:"POST",headers,body:JSON.stringify(payload),signal:AbortSignal.timeout(35000)});
       const result=await response.json();
-      if(!response.ok){errors.push(model+": "+String(result.error&&result.error.message||"inference unavailable").slice(0,180));continue;}
-      const generated=parseHtml(result);
-      if(validHtml(generated.html)&&generated.html.length<=300000)return json({html:generated.html,model:generated.model||model,provider:"Hugging Face Inference",selectedModelCount:models.length});
+      if(!response.ok){errors.push(model+": "+String(result.error&&result.error.message||"request failed").slice(0,140));continue;}
+      const generated=parseOpenAI(result);if(validResult(generated.html))return makeResult(generated.html,generated.model||model,"OpenRouter",true);
       errors.push(model+": returned incomplete HTML.");
      }catch(e){errors.push(model+": "+(e.name==="TimeoutError"?"timed out":"request failed"));}
     }
    }
   }
-  if(geminiModels.length){
-   if(!env.GEMINI_API_KEY)errors.push("Google Gemini is not connected. Add GEMINI_API_KEY as a Worker secret.");
+  if(hfModels.length){
+   if(!env.HF_TOKEN)errors.push("Hugging Face is not connected (HF_TOKEN is missing).");
    else{
-    for(const model of geminiModels){
-     let completed=false;
-     const requests=[
-      {text:base,maxOutputTokens:4096,timeout:45000},
-      {text:"Build a small, complete, responsive single-page HTML website for this request: "+prompt+". Return only HTML from <!doctype html> to </html>. Put CSS and JavaScript inline. Keep the code compact and functional.",maxOutputTokens:3072,timeout:35000}
-     ];
-     for(let attempt=0;attempt<requests.length&&!completed;attempt++){
-      const job=requests[attempt];
+    for(const model of hfModels.slice(0,12)){
+     for(let attempt=0;attempt<2;attempt++){
       try{
-       const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:job.text}]}],generationConfig:{temperature:0.2,maxOutputTokens:job.maxOutputTokens}}),signal:AbortSignal.timeout(job.timeout)});
+       const response=await fetch("https://router.huggingface.co/v1/chat/completions",{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+env.HF_TOKEN},body:JSON.stringify({...payloadFor(attempt===0?base:compact),model}),signal:AbortSignal.timeout(35000)});
        const result=await response.json();
-       if(!response.ok){
-        const message=String(result.error&&result.error.message||"Gemini request failed").slice(0,180);
-        errors.push(model+": "+message);
-        if(response.status===400||response.status===401||response.status===403||response.status===404)break;
-        continue;
-       }
-       const candidate=(result.candidates||[])[0];
-       const content=(candidate&&candidate.content&&candidate.content.parts||[]).map(part=>part.text||"").join("");
-       let html=content.trim().replace(/^\`{3}(?:html)?\s*/i,"").replace(/\s*\`{3}$/,"").trim();
-       const docStart=html.search(/<!doctype html\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\s>]/i.test(html))html="<!doctype html>"+html;
-       if(validHtml(html)&&html.length<=300000){
-        completed=true;
-        return json({html,model,provider:"Google Gemini",selectedModelCount:models.length,retried:attempt>0});
-       }
-       const reason=candidate&&candidate.finishReason?String(candidate.finishReason):"incomplete response";
-       errors.push(model+": "+reason+"; retrying with a shorter website request.");
-      }catch(e){
-       errors.push(model+": "+(e.name==="TimeoutError"?"timed out":"request failed")+(attempt===0?"; trying a shorter request.":"."));
-      }
+       if(!response.ok){errors.push(model+": "+String(result.error&&result.error.message||"inference unavailable").slice(0,150));break;}
+       const generated=parseOpenAI(result);if(validResult(generated.html))return makeResult(generated.html,generated.model||model,"Hugging Face Inference",attempt>0);
+       errors.push(model+": incomplete HTML"+(attempt===0?"; retrying with a shorter request.":"."));
+      }catch(e){errors.push(model+": "+(e.name==="TimeoutError"?"timed out":"request failed"));break;}
      }
     }
    }
   }
-  return json({error:errors.slice(0,4).join(" ")||"None of the selected models could generate the website. Try a different supported model."},502);
+  if(geminiModels.length){
+   if(!env.GEMINI_API_KEY)errors.push("Google Gemini is not connected (GEMINI_API_KEY is missing).");
+   else{
+    for(const model of geminiModels.slice(0,12)){
+     const requests=[{text:base,maxOutputTokens:4096,timeout:40000},{text:compact,maxOutputTokens:3072,timeout:30000}];
+     for(let attempt=0;attempt<requests.length;attempt++){
+      const job=requests[attempt];
+      try{
+       const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:job.text}]}],generationConfig:{temperature:0.2,maxOutputTokens:job.maxOutputTokens}}),signal:AbortSignal.timeout(job.timeout)});
+       const result=await response.json();
+       if(!response.ok){errors.push(model+": "+String(result.error&&result.error.message||"Gemini request failed").slice(0,160));if([400,401,403,404].includes(response.status))break;continue;}
+       const candidate=(result.candidates||[])[0],content=(candidate&&candidate.content&&candidate.content.parts||[]).map(part=>part.text||"").join("");
+       let html=content.trim().replace(/^\x60{3}(?:html)?\s*/i,"").replace(/\s*\x60{3}$/,"").trim();
+       const docStart=html.search(/<!doctype html\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\s>]/i.test(html))html="<!doctype html>"+html;
+       if(validResult(html))return makeResult(html,model,"Google Gemini",attempt>0);
+       errors.push(model+": "+String(candidate&&candidate.finishReason||"incomplete response")+"; trying a shorter request.");
+      }catch(e){errors.push(model+": "+(e.name==="TimeoutError"?"timed out":"request failed")+"; "+(attempt===0?"retrying briefly.":""));}
+     }
+    }
+   }
+  }
+  return json({error:errors.slice(0,5).join(" ")||"None of the selected models could generate the website. Try another supported model."},502);
  }catch(e){return json({error:e.name==="TimeoutError"?"AI generation timed out. Try again or select fewer models.":e.message||"Could not reach the selected AI service."},502);}
 }
 async function sites(request,env){
