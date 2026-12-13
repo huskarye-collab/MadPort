@@ -21,7 +21,7 @@ Use semantic accessible HTML, responsive layouts, and attractive design.
 User request:
 ${prompt}`;
  try{
-  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text:instruction}]}],generationConfig:{temperature:0.35,maxOutputTokens:16000}}),signal:AbortSignal.timeout(55000)});
+  const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",{method:"POST",headers:{"content-type":"application/json","x-goog-api-key":env.GEMINI_API_KEY},body:JSON.stringify({contents:[{role:"user",parts:[{text:instruction}]}],generationConfig:{temperature:0.35,maxOutputTokens:12000}}),signal:AbortSignal.timeout(110000)});
   const result=await response.json();
   if(!response.ok)return json({error:result.error?.message||"The AI provider could not generate the website."},502);
   let html=(result.candidates?.[0]?.content?.parts||[]).map(p=>p.text||"").join("").trim();
