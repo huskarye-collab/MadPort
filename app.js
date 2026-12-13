@@ -7,6 +7,11 @@ const aiPicker=document.createElement('div');
 aiPicker.className='ai-model-picker';
 aiPicker.innerHTML='<div class="ai-picker-head"><strong>Choose AI models</strong><span id="ai-model-count">Loading live catalogue…</span></div><input id="ai-model-search" type="search" placeholder="Search AI models and providers" aria-label="Search AI models"><div class="ai-picker-actions"><button id="ai-select-all" class="outline" type="button">Select all</button><button id="ai-clear-all" class="outline" type="button">Clear</button></div><div id="ai-model-list" class="ai-model-list"><p class="hint">Loading available models…</p></div><p class="hint">Selected models are fallback choices, not parallel requests. Provider usage may have costs.</p>';
 $('#prompt').parentElement.insertBefore(aiPicker,$('#prompt'));
+const metaLinks=document.createElement('aside');
+metaLinks.className='meta-provider-shortcuts';
+metaLinks.style.cssText='margin:12px 0 18px;padding:14px;border:1px solid #dbe4f0;border-radius:14px;background:#f8fbff;color:#24344d';
+metaLinks.innerHTML='<strong style="display:block;margin-bottom:6px">Meta AI and Meta Muse</strong><p style="margin:0 0 10px;font-size:13px;color:#5b687b">Official Meta destinations. These open separately and are not connected to MadPort website generation.</p><div style="display:flex;gap:10px;flex-wrap:wrap"><a href="https://www.meta.ai/" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:9px 13px;border-radius:9px;background:#1769e0;color:#fff;text-decoration:none;font-weight:600">Open Meta AI</a><a href="https://dev.meta.ai/docs/models" target="_blank" rel="noopener noreferrer" style="display:inline-block;padding:9px 13px;border-radius:9px;border:1px solid #cbd6e5;color:#24344d;text-decoration:none;font-weight:600">Explore Meta Muse models</a></div>';
+$('#prompt').parentElement.insertBefore(metaLinks,$('#prompt'));
 function renderAiModels(){
  const q=$('#ai-model-search').value.trim().toLowerCase();
  const shown=availableModels.filter(m=>(m.name+' '+m.id+' '+(m.outputModalities||[]).join(' ')+' '+(m.provider||'')).toLowerCase().includes(q)).slice(0,150);
