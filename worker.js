@@ -6,7 +6,7 @@ const safeHtml=html=>html.replace(/<head([^>]*)>/i,`<head$1><meta http-equiv="Co
 
 async function listModels(env){
  const results=await Promise.allSettled([
-  fetch("https://openrouter.ai/api/v1/models?output_modalities=all&sort=most-popular",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||"OpenRouter catalogue unavailable");return (d.data||[]).filter(m=>m.id&&m.name).map(m=>({id:m.id,name:m.name,contextLength:m.context_length||null,outputModalities:m.architecture&&Array.isArray(m.architecture.output_modalities)?m.architecture.output_modalities:["unknown"],canGenerateText:!!(m.architecture&&Array.isArray(m.architecture.output_modalities)&&m.architecture.output_modalities.includes("text")),provider:"OpenRouter",generationReady:!!(m.architecture&&Array.isArray(m.architecture.output_modalities)&&m.architecture.output_modalities.includes("text"))}));}),
+  fetch("https://openrouter.ai/api/v1/models?output_modalities=all&sort=most-popular",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)}).then(async r=>{const d=await r.json();if(!r.ok)throw new Error(d.error&&d.error.message||"OpenRouter catalogue unavailable");return (d.data||[]).filter(m=>m.id&&m.name).map(m=>({id:m.id,name:m.name,contextLength:m.context_length||null,outputModalities:m.architecture&&Array.isArray(m.architecture.output_modalities)?m.architecture.output_modalities:["unknown"],canGenerateText:!!(m.architecture&&Array.isArray(m.architecture.output_modalities)&&m.architecture.output_modalities.includes("text")),provider:"OpenRouter",generationReady:!!env.OPENROUTER_API_KEY&&!!(m.architecture&&Array.isArray(m.architecture.output_modalities)&&m.architecture.output_modalities.includes("text")),discoveryOnly:!env.OPENROUTER_API_KEY}));}),
   fetch("https://huggingface.co/api/models?pipeline_tag=text-generation&limit=1000&sort=downloads",{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)}).then(async r=>{if(!r.ok)throw new Error("Hugging Face catalogue unavailable");const d=await r.json();return (d||[]).filter(m=>m.id).map(m=>({id:"hf:"+m.id,name:m.id.split("/").pop()+" (Hugging Face)",contextLength:null,outputModalities:["text"],canGenerateText:false,provider:"Hugging Face",generationReady:false,discoveryOnly:true}));})
  ]);
  const models=[],errors=[];
@@ -28,6 +28,15 @@ async function listModels(env){
    hfReadyCount=routed.length;
   }catch{errors.push("Hugging Face inference status");}
  }
+ if(env.GEMINI_API_KEY){
+  try{
+   const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models?key="+encodeURIComponent(env.GEMINI_API_KEY),{headers:{accept:"application/json"},signal:AbortSignal.timeout(20000)});
+   const data=await response.json();
+   if(!response.ok)throw new Error("Gemini model list unavailable");
+   const gemini=(data.models||[]).filter(m=>m.name&&Array.isArray(m.supportedGenerationMethods)&&m.supportedGenerationMethods.includes("generateContent")).map(m=>{const id=m.name.replace(/^models\//,"");return {id:"gm:"+id,name:(m.displayName||id)+" (Google Gemini)",contextLength:m.inputTokenLimit||null,outputModalities:["text"],canGenerateText:true,provider:"Google Gemini",generationReady:true,discoveryOnly:false};});
+   models.unshift(...gemini);
+  }catch{errors.push("Google Gemini model catalogue");}
+ }
  const unique=Array.from(new Map(models.map(m=>[m.id,m])).values());
  const ready=unique.filter(m=>m.generationReady).length;
  return json({models:unique,total:unique.length,generationReady:ready,discoveryOnly:unique.length-ready,sources:["OpenRouter","Hugging Face"],huggingFaceInferenceConnected:!!env.HF_TOKEN&&hfReadyCount>0,partialSources:errors,note:env.HF_TOKEN?"Only models returned by the Hugging Face Inference router are enabled for generation. Other Hugging Face catalogue entries remain discovery-only.":"OpenRouter text-output models are available for generation. Add HF_TOKEN as a Worker secret to enable supported Hugging Face Inference models; other Hugging Face entries remain discovery-only."});
@@ -43,6 +52,7 @@ async function generate(request,env){
  if(models.length>1000)return json({error:"Too many selected models. Please select a smaller model group."},400);
  const openRouterModels=models.filter(id=>!id.startsWith("hf:"));
  const hfModels=models.filter(id=>id.startsWith("hf:")).map(id=>id.slice(3));
+ const geminiModels=models.filter(id=>id.startsWith("gm:")).map(id=>id.slice(3));
  const base="Create a polished, responsive, functional single-page website for MadPort from this request:\n"+prompt+"\n\nReturn ONLY a complete HTML5 document. Begin with <!doctype html> and end with </html>. Include all CSS and JavaScript inline. No external resources, network calls, trackers, credential collection, or external account claims. Use semantic accessible HTML, attractive design, and working local interactions. Keep the page concise enough to finish completely.";
  const parseHtml=result=>{
   const choice=result.choices&&result.choices[0],content=choice&&choice.message&&choice.message.content;
@@ -84,6 +94,23 @@ async function generate(request,env){
       if(!response.ok){errors.push(model+": "+String(result.error&&result.error.message||"inference unavailable").slice(0,180));continue;}
       const generated=parseHtml(result);
       if(validHtml(generated.html)&&generated.html.length<=300000)return json({html:generated.html,model:generated.model||model,provider:"Hugging Face Inference",selectedModelCount:models.length});
+      errors.push(model+": returned incomplete HTML.");
+     }catch(e){errors.push(model+": "+(e.name==="TimeoutError"?"timed out":"request failed"));}
+    }
+   }
+  }
+  if(geminiModels.length){
+   if(!env.GEMINI_API_KEY)errors.push("Google Gemini is not connected. Add GEMINI_API_KEY as a Worker secret.");
+   else{
+    for(const model of geminiModels){
+     try{
+      const response=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(env.GEMINI_API_KEY),{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:base}]}],generationConfig:{temperature:0.2,maxOutputTokens:8192}}),signal:AbortSignal.timeout(60000)});
+      const result=await response.json();
+      if(!response.ok){errors.push(model+": "+String(result.error&&result.error.message||"Gemini request failed").slice(0,180));continue;}
+      const content=(result.candidates||[]).flatMap(candidate=>candidate.content&&candidate.content.parts||[]).map(part=>part.text||"").join("");
+      let html=content.trim().replace(/^\`{3}(?:html)?\\s*/i,"").replace(/\\s*\`{3}$/,"").trim();
+      const docStart=html.search(/<!doctype html\\s*>/i);if(docStart>0)html=html.slice(docStart).trim();if(/^<html[\\s>]/i.test(html))html="<!doctype html>"+html;
+      if(validHtml(html)&&html.length<=300000)return json({html,model,provider:"Google Gemini",selectedModelCount:models.length});
       errors.push(model+": returned incomplete HTML.");
      }catch(e){errors.push(model+": "+(e.name==="TimeoutError"?"timed out":"request failed"));}
     }
