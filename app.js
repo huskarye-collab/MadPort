@@ -1,16 +1,40 @@
-const $=s=>document.querySelector(s);let currentSite=null;let sites=[];
+const $=s=>document.querySelector(s);let currentSite=null;let sites=[];let availableModels=[];let selectedModels=[];
 const escapeHtml=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function slugify(s){return s.toLowerCase().trim().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,48)}
 function buildPreview(prompt){const safe=escapeHtml(prompt);const title=(prompt.match(/(?:called|named|title[: ]+)[“"]?([^”.,"\n]+)/i)||[])[1]||'Your new website';return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><style>body{font-family:Arial,sans-serif;margin:0;color:#17243b;background:#f5f8fc}header{background:#12345a;color:white;padding:25px 7%;font-weight:bold}main{max-width:760px;margin:55px auto;padding:32px;background:white;border-radius:16px;box-shadow:0 4px 24px #13294b12}h1{color:#12345a;font-size:30px}p{line-height:1.7;color:#526174}.tag{color:#1a73e8;font-size:12px;letter-spacing:2px;font-weight:bold}</style></head><body><header>MadPort · Website Preview</header><main><div class="tag">YOUR NEW WEBSITE</div><h1>'+escapeHtml(title)+'</h1><p>'+safe+'</p><p>This is a generated starter preview. You can refine the prompt and regenerate before publishing.</p></main></body></html>'}
+
+const aiPicker=document.createElement('div');
+aiPicker.className='ai-model-picker';
+aiPicker.innerHTML='<div class="ai-picker-head"><strong>Choose AI models</strong><span id="ai-model-count">Loading live catalogue…</span></div><input id="ai-model-search" type="search" placeholder="Search AI models and providers" aria-label="Search AI models"><div class="ai-picker-actions"><button id="ai-select-all" class="outline" type="button">Select all</button><button id="ai-clear-all" class="outline" type="button">Clear</button></div><div id="ai-model-list" class="ai-model-list"><p class="hint">Loading available models…</p></div><p class="hint">Selected models are fallback choices, not parallel requests. Provider usage may have costs.</p>';
+$('#prompt').parentElement.insertBefore(aiPicker,$('#prompt'));
+function renderAiModels(){
+ const q=$('#ai-model-search').value.trim().toLowerCase();
+ const shown=availableModels.filter(m=>(m.name+' '+m.id).toLowerCase().includes(q)).slice(0,100);
+ $('#ai-model-list').innerHTML=shown.length?shown.map(m=>'<label class="ai-model-option"><input type="checkbox" data-ai-model="'+escapeHtml(m.id)+'" '+(selectedModels.includes(m.id)?'checked':'')+'><span><strong>'+escapeHtml(m.name)+'</strong><small>'+escapeHtml(m.id)+'</small></span></label>').join(''):'<p class="hint">No matching models.</p>';
+ $('#ai-model-count').textContent=selectedModels.length+' selected · '+availableModels.length+' available';
+}
+async function loadAiModels(){
+ try{const r=await fetch('/api/models');const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load AI models.');
+ availableModels=Array.isArray(d.models)?d.models:[];if(!selectedModels.length&&availableModels.length)selectedModels=[availableModels[0].id];renderAiModels();
+ const catalog=$('#ai-catalog-count');if(catalog)catalog.textContent=availableModels.length+' live text models available';
+ }catch(e){$('#ai-model-count').textContent='Model catalogue unavailable';$('#ai-model-list').innerHTML='<p class="hint">'+escapeHtml(e.message)+'</p>'}
+}
+$('#ai-model-search').addEventListener('input',renderAiModels);
+$('#ai-model-list').addEventListener('change',e=>{const input=e.target.closest('input[data-ai-model]');if(!input)return;if(input.checked){if(!selectedModels.includes(input.dataset.aiModel))selectedModels.push(input.dataset.aiModel)}else selectedModels=selectedModels.filter(id=>id!==input.dataset.aiModel);renderAiModels()});
+$('#ai-select-all').addEventListener('click',()=>{selectedModels=availableModels.map(m=>m.id);renderAiModels()});
+$('#ai-clear-all').addEventListener('click',()=>{selectedModels=[];renderAiModels()});
+loadAiModels();
+
 $('#generate-btn').addEventListener('click',async()=>{
  const prompt=$('#prompt').value.trim();
+ if(!selectedModels.length){$('#preview-state').textContent='Select at least one AI model first.';return}
  if(!prompt){$('#prompt').focus();return}
  const button=$('#generate-btn');
  button.disabled=true;button.textContent='Creating with AI…';
  $('#preview-state').textContent='Generating your website…';
  $('#done-btn').disabled=true;$('#publish-panel').hidden=true;
  try{
-  const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt})});
+  const response=await fetch('/api/generate',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt,models:selectedModels})});
   const data=await response.json();
   if(!response.ok)throw new Error(data.error||'Website generation failed.');
   currentSite={prompt,html:data.html};
