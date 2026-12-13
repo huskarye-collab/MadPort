@@ -5,7 +5,7 @@ function buildPreview(prompt){const safe=escapeHtml(prompt);const title=(prompt.
 
 const aiPicker=document.createElement('div');
 aiPicker.className='ai-model-picker';
-aiPicker.innerHTML='<div class="ai-picker-head"><strong>Choose AI models</strong><span id="ai-model-count">Loading live catalogue…</span></div><input id="ai-model-search" type="search" placeholder="Search AI models and providers" aria-label="Search AI models"><div class="ai-picker-actions"><button id="ai-select-all" class="outline" type="button">Select all</button><button id="ai-clear-all" class="outline" type="button">Clear</button></div><div id="ai-model-list" class="ai-model-list"><p class="hint">Loading available models…</p></div><p class="hint">Selected models are fallback choices, not parallel requests. Provider usage may have costs.</p>';
+aiPicker.innerHTML='<div class="ai-picker-head"><strong>Choose AI models</strong><span id="ai-model-count">Loading live catalogue…</span></div><input id="ai-model-search" type="search" placeholder="Search AI models and providers" aria-label="Search AI models"><div class="ai-picker-actions"><button id="ai-select-all" class="outline" type="button">Select all</button><button id="ai-clear-all" class="outline" type="button">Clear</button></div><div id="ai-model-list" class="ai-model-list"><p class="hint">Loading available models…</p></div><p class="hint">All catalogue entries can be selected, but discovery does not guarantee inference access. Selected models are fallback choices, not parallel requests. MadPort stops after the first successful result; provider usage may have costs.</p>';
 $('#prompt').parentElement.insertBefore(aiPicker,$('#prompt'));
 const metaLinks=document.createElement('aside');
 metaLinks.className='meta-provider-shortcuts';
@@ -15,9 +15,9 @@ $('#prompt').parentElement.insertBefore(metaLinks,$('#prompt'));
 function renderAiModels(){
  const q=$('#ai-model-search').value.trim().toLowerCase();
  const shown=availableModels.filter(m=>(m.name+' '+m.id+' '+(m.outputModalities||[]).join(' ')+' '+(m.provider||'')).toLowerCase().includes(q)).slice(0,150);
- $('#ai-model-list').innerHTML=shown.length?shown.map(m=>{const enabled=!!m.generationReady;const status=enabled?'Ready for website generation':(m.discoveryOnly?'Discovery only · inference not connected':'Not available for website generation');return '<label class="ai-model-option'+(enabled?'':' ai-model-unavailable')+'"><input type="checkbox" data-ai-model="'+escapeHtml(m.id)+'" '+(enabled?'':'disabled title="'+escapeHtml(status)+'"')+' '+(selectedModels.includes(m.id)?'checked':'')+'><span><strong>'+escapeHtml(m.name)+'</strong><small>'+escapeHtml(m.provider||'AI model')+' · '+escapeHtml(m.id)+' · '+status+'</small></span></label>'}).join(''):'<p class="hint">No matching models.</p>';
+ $('#ai-model-list').innerHTML=shown.length?shown.map(m=>{const enabled=!!m.generationReady;const status=enabled?'Provider reports generation access':'Not verified · MadPort will try this model when selected';return '<label class="ai-model-option'+(enabled?'':' ai-model-unavailable')+'"><input type="checkbox" data-ai-model="'+escapeHtml(m.id)+'" '+(selectedModels.includes(m.id)?'checked':'')+'><span><strong>'+escapeHtml(m.name)+'</strong><small>'+escapeHtml(m.provider||'AI model')+' · '+escapeHtml(m.id)+' · '+status+'</small></span></label>'}).join(''):'<p class="hint">No matching models.</p>';
  const ready=availableModels.filter(m=>m.generationReady).length;
- $('#ai-model-count').textContent=selectedModels.length+' selected · '+availableModels.length+' catalogue entries ('+ready+' generation-ready)';
+ $('#ai-model-count').textContent=selectedModels.length+' selected · '+availableModels.length+' catalogue entries ('+ready+' provider-reported ready)';
 }
 async function loadAiModels(){
  try{const r=await fetch('/api/models');const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load AI models.');
@@ -27,7 +27,7 @@ async function loadAiModels(){
 }
 $('#ai-model-search').addEventListener('input',renderAiModels);
 $('#ai-model-list').addEventListener('change',e=>{const input=e.target.closest('input[data-ai-model]');if(!input)return;if(input.checked){if(!selectedModels.includes(input.dataset.aiModel))selectedModels.push(input.dataset.aiModel)}else selectedModels=selectedModels.filter(id=>id!==input.dataset.aiModel);renderAiModels()});
-$('#ai-select-all').addEventListener('click',()=>{selectedModels=availableModels.filter(m=>m.generationReady).map(m=>m.id);renderAiModels()});
+$('#ai-select-all').addEventListener('click',()=>{selectedModels=availableModels.map(m=>m.id);renderAiModels()});
 $('#ai-clear-all').addEventListener('click',()=>{selectedModels=[];renderAiModels()});
 loadAiModels();
 
